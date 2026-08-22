@@ -71,12 +71,8 @@ function initApp() {
   document.getElementById('wajahToggle').style.display = '';
   document.getElementById('topbar').style.display = '';
   document.querySelector('#loginOv').style.display = 'none';
-  // alur: login -> pilih lokasi (sekali) -> pilih mode. Kalau sudah pernah pilih, langsung masuk.
-  if (!localStorage.getItem(LS.lokasi)) {
-    document.getElementById('lokasiOv').style.display = 'flex';
-  } else {
-    document.getElementById('modeOv').style.display = 'flex';   // masih perlu pilih mode tiap sesi
-  }
+  // alur sesuai permintaan: login -> pilih LOKASI (selalu) -> pilih MODE
+  document.getElementById('lokasiOv').style.display = 'flex';
 }
 
 /* ---------- LOKASI (Makkah / Indonesia) ---------- */
