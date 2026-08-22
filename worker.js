@@ -421,8 +421,15 @@ async function tangani(request, env) {
       const token = m.latihan_token || ('lt_' + [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, '0')).join(''));
       if (!m.latihan_token) { try { await DB.prepare('UPDATE jamaah SET latihan_token=? WHERE id=?').bind(token, id).run(); } catch (e) {} }
       const base = new URL(request.url).origin;
-      // pastikan ada sesi latihan, lalu utuskan id-nya ke link agar data tercatat ke sesi yang benar
-      let sesiId = await sesiIdDari(DB, request, 'latihan');
+      // sesi yang dipakai link: utamakan SESI AKTIF pembimbing (dikirim frontend) supaya
+      // latihan jamaah tercatat pada sesi yang sama dengan yang dipantau pembimbing
+      const b = await request.json().catch(() => ({}));
+      let sesiId = (b && b.sesiId && String(b.sesiId).trim()) || '';
+      if (sesiId) {
+        const sAda = await DB.prepare("SELECT id FROM sesi WHERE id=? AND mode='latihan'").bind(sesiId).first();
+        if (!sAda) sesiId = '';   // sesi tak dikenal -> fallback ke terbaru
+      }
+      if (!sesiId) sesiId = await sesiIdDari(DB, request, 'latihan');
       if (!sesiId) {
         sesiId = 's' + Date.now().toString(36);
         try { await DB.prepare('INSERT INTO sesi (id, nama, mode, regu, waktu) VALUES (?,?,?,?,?)').bind(sesiId, 'Latihan Mandiri', 'latihan', '', nowISO()).run(); } catch (e) {}

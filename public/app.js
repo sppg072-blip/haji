@@ -581,8 +581,10 @@ async function hapusJamaah(id,nama){ id=decodeURIComponent(id); if(!confirm('Hap
 let LL = null;
 async function latihLink(id,nama){
   id = decodeURIComponent(id);
-  const r = await api('/api/jamaah/'+encodeURIComponent(id)+'/latihan-link',{method:'POST'});
+  const r = await api('/api/jamaah/'+encodeURIComponent(id)+'/latihan-link',{method:'POST', body: JSON.stringify({ sesiId: S.sesiLatihan || undefined })});
   if(!r.ok){ toast('Gagal: '+(r.error||''), true); return; }
+  // sinkronkan sesi aktif dgn sesi di link agar progres latihan jamaah terlihat pembimbing
+  if (r.sesiId && !S.sesiLatihan) { S.sesiLatihan = r.sesiId; }
   LL = { id, nama, link: r.url };
   document.getElementById('llJudul').textContent = '🥾 Link Latihan — ' + nama;
   document.getElementById('llNama').textContent = 'Kirim link ini ke '+nama+' agar ia bisa membuka latihan mandiri pribadinya, tanpa perlu login.';
