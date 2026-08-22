@@ -130,19 +130,29 @@ export default {
       const state = ms.map(m => {
         const p = posisi[m.id] || null;
         const zt = p ? zonaTerdekat(zs, p.lat, p.lng) : null;
+        let zonaLabel = zt ? zt.zona : (p ? 'di luar zona' : 'belum ada data');
+        if (p && !zt) { /* toleransi GPS: bila hanya sedikit di luar, sebut zona terdekat */
+          let best = null;
+          zs.forEach(z => { const d = Math.round(jarakM(p.lat, p.lng, z.lat, z.lng) - z.radius); if (d <= 200 && (!best || d < best.d)) best = { nama: z.nama, d }; });
+          if (best) zonaLabel = '\u2248 ' + best.nama + ' (+' + best.d + ' m)';
+        }
         return {
           ...m, punya_hp: !!m.punya_hp,
           posisi: p ? { lat: p.lat, lng: p.lng, sumber: p.sumber, waktu: p.waktu } : null,
-          zona: zt ? zt.zona : (p ? 'di luar zona' : 'belum ada data'),
+          zona: zonaLabel,
         };
       });
+      /* matriks jarak antar titik kunci (km) */
+      const zonaJarak = [];
+      for (let i = 0; i < zs.length; i++) for (let j = i + 1; j < zs.length; j++)
+        zonaJarak.push({ a: zs[i].nama, b: zs[j].nama, km: +(jarakM(zs[i].lat, zs[i].lng, zs[j].lat, zs[j].lng) / 1000).toFixed(2) });
       const stat = {
         total: ms.length,
         diZonaBenar: state.filter(s => s.posisi && s.zona !== 'di luar zona').length,
         ble: ms.filter(m => !m.punya_hp).length,
         sosAktif: kej.filter(k => k.tipe === 'sos' && Date.now() - new Date(k.waktu) < 15 * 60000).length,
       };
-      return j({ jamaah: state, zona: zs, kejadian: kej, stat });
+      return j({ jamaah: state, zona: zs, kejadian: kej, stat, zonaJarak });
     }
 
     /* ---------- FASE 2: ping lokasi dari aplikasi jamaah ---------- */
@@ -246,8 +256,8 @@ export default {
         const dLat = m => m / 111320, dLng = m => m / (111320 * Math.cos(lat * Math.PI / 180));
         /* MODE GPS NYATA (utama): zona ritual diletakkan di sekitar posisi pengguna */
         const zonaNyata = [
-          ['z_hotel', 'Markas / Hotel', lat, lng, 120, '#0E7490'],
-          ['z_haram', 'Masjid (250 m utara)', lat + dLat(250), lng, 150, '#B4232A'],
+          ['z_hotel', 'Markas / Hotel', lat, lng, 220, '#0E7490'],
+          ['z_haram', 'Masjid (250 m utara)', lat + dLat(250), lng, 220, '#B4232A'],
           ['z_mina', 'Mina (700 m timur)', lat, lng + dLng(700), 250, '#12855A'],
           ['z_arafah', 'Arafah (1,2 km selatan)', lat - dLat(1200), lng, 300, '#B48A2F'],
           ['z_muzd', 'Muzdalifah (800 m barat)', lat, lng - dLng(800), 200, '#4338CA'],
@@ -271,6 +281,20 @@ export default {
         return j({ ok: true, mode: 'makkah' });
       }
       return j({ ok: false, error: 'mode tidak dikenal' }, 400);
+    }
+
+    /* ---------- KALIBRASI TITIK KUNCI: pindahkan zona ke koordinat nyata ---------- */
+    if (path === '/api/zone/set' && request.method === 'POST') {
+      const b = await request.json();
+      if (!b || !b.id || !Number.isFinite(b.lat) || !Number.isFinite(b.lng)) return j({ ok: false, error: 'data tidak lengkap' }, 400);
+      const z = await DB.prepare('SELECT * FROM zona WHERE id=?').bind(b.id).first();
+      if (!z) return j({ ok: false, error: 'zona tidak ditemukan' }, 404);
+      const nama = (b.nama && String(b.nama).trim()) || z.nama;
+      const radius = Number.isFinite(Number(b.radius)) && Number(b.radius) > 20 ? Math.round(Number(b.radius)) : z.radius;
+      await DB.prepare('UPDATE zona SET nama=?, lat=?, lng=?, radius=? WHERE id=?').bind(nama, b.lat, b.lng, radius, b.id).run();
+      await DB.prepare('INSERT INTO kejadian (jamaah_id,tipe,zona,keterangan,waktu) VALUES (?,?,?,?,?)')
+        .bind(null, 'checkin', nama, "Titik kunci '" + nama + "' dikalibrasi ke posisi aktual", nowISO()).run();
+      return j({ ok: true, zona: nama });
     }
 
     /* ---------- MANAJEMEN PENGGUNA (dipakai halaman Admin) ---------- */

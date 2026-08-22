@@ -52,7 +52,7 @@ function init() {
 async function polling() {
   const r = await fetch('/api/state'); state = await r.json();
   terapkanPeran();
-  gambarZona(); gambarMarker(); renderDaftar(); renderKejadian(); renderStat();
+  gambarZona(); gambarMarker(); renderDaftar(); renderKejadian(); renderJarak(); renderStat();
   if (!dlg.open) isiDialog();
 }
 
@@ -95,6 +95,32 @@ function gambarMarker() {
 }
 const sumberEmoji = s => s === 'sos' ? '🆘' : s === 'ble' ? '⌚' : s === 'checkin' ? '✅' : '📱';
 
+function renderJarak() {
+  const el = document.getElementById('jarakList'); if (!el || !state.zonaJarak) return;
+  el.innerHTML = state.zonaJarak.map(z => `<div>📍 ${z.a} ↔ ${z.b} : <b>${z.km} km</b></div>`).join('');
+}
+function bukaKal() {
+  const sel = document.getElementById('kalZona');
+  sel.innerHTML = state.zona.map(z => `<option value="${z.id}">${z.nama}</option>`).join('');
+  document.getElementById('kalNama').value = '';
+  document.getElementById('kalRadius').value = '';
+  dlgKal.showModal();
+}
+async function kirimKal() {
+  if (!navigator.geolocation) { toast('Perangkat tidak mendukung lokasi'); return; }
+  const btn = event.target; btn.textContent = 'Membaca GPS…'; btn.disabled = true;
+  navigator.geolocation.getCurrentPosition(async p => {
+    const r = await fetch('/api/zone/set', { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ id: document.getElementById('kalZona').value, nama: document.getElementById('kalNama').value,
+        radius: Number(document.getElementById('kalRadius').value) || undefined, lat: p.coords.latitude, lng: p.coords.longitude }) });
+    const d = await r.json();
+    btn.textContent = 'Gunakan Posisi Saya'; btn.disabled = false;
+    dlgKal.close();
+    if (d.ok) { polling(); toast('🎯 ' + d.zona + ' dikalibrasi ke posisi Anda'); }
+    else toast('Gagal: ' + (d.error || ''), 'e');
+  }, () => { btn.textContent = 'Gunakan Posisi Saya'; btn.disabled = false; toast('Tidak bisa membaca lokasi', 'e'); },
+  { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 });
+}
 function renderStat() {
   const s = state.stat;
   document.getElementById('stat').innerHTML =

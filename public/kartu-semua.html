@@ -55,7 +55,7 @@ if (!SESI || (SESI.peran!=='admin' && SESI.peran!=='ketrom')){
     const host = location.origin;
     document.getElementById('hal').innerHTML = d.jamaah.map(m=>`
       <div class="kkartu">
-        <div class="kepala"><span class="brand">IPHI TAMBAKROMO</span><span class="peran">${m.punya_hp?'📱 BER-HP':'⌚ GELANG BLE'}</span></div>
+        <div class="kepala"><div><div class="brand">IPHI TAMBAKROMO</div><div style="font-size:2.7mm;color:#4A5B52">Kec. Tambakromo · Kab. Pati · Jawa Tengah · Indonesia</div></div><span class="peran">${m.punya_hp?'📱 BER-HP':'⌚ GELANG BLE'}</span></div>
         <div class="badan">
           ${m.foto?`<img class="foto" src="${m.foto}">`:`<div class="foto">${m.nama.replace(/^(H\.|Hj\.)\s*/,'').split(' ').slice(0,2).map(x=>x[0]).join('')}</div>`}
           <div class="tengah">

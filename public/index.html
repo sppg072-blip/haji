@@ -16,11 +16,13 @@ header h1{font-size:17px} header small{opacity:.85;font-size:11px;display:block;
 .hstat span{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.3);padding:5px 10px;border-radius:999px;font-size:11.5px;font-weight:700}
 .hstat .sos-on{background:var(--merah);border-color:#fff;animation:kedip 1.2s infinite}
 @keyframes kedip{50%{opacity:.55}}
-.utama{display:grid;grid-template-columns:1fr 360px;gap:12px;padding:12px;height:calc(100vh - 58px)}
+.utama{display:grid;grid-template-columns:360px 1fr;gap:12px;padding:12px;height:calc(100vh - 58px)}
+.panel{order:1}.peta-wrap{order:2}
 
-@media(max-width:1024px){.utama{grid-template-columns:1fr 320px}}
+@media(max-width:1024px){.utama{grid-template-columns:320px 1fr}}
 @media(max-width:900px){
   .utama{grid-template-columns:1fr;height:auto;padding:10px 10px 70px}
+  .panel{order:0}.peta-wrap{order:0}
   #peta{height:56vh;min-height:300px}
   header{padding:10px 12px} header h1{font-size:15px}
   .hstat span{font-size:10.5px;padding:4px 8px}
@@ -108,6 +110,10 @@ label{font-size:11.5px;font-weight:700;color:var(--abu)}
       <div id="daftar"></div>
     </div>
     <div class="kartu">
+      <h3><i class="fas fa-ruler"></i> Jarak antar Titik Kunci</h3>
+      <div id="jarakList" style="font-size:11px;line-height:1.8;color:var(--text2)">—</div>
+    </div>
+    <div class="kartu">
       <h3><i class="fas fa-bell"></i> Kejadian (live)</h3>
       <div id="kejadian"></div>
     </div>
@@ -119,6 +125,7 @@ label{font-size:11.5px;font-weight:700;color:var(--abu)}
         <button class="b3" onclick="bukaSOS()">🆘 SOS Uji</button>
         <button class="b1" onclick="modeLatihan()">📍 Mode GPS Nyata (Posisi Saya)</button>
         <button class="b2" onclick="modeMakkah()">🕌 Simulasi Makkah</button>
+        <button class="b2" onclick="bukaKal()">🎯 Kalibrasi Titik Kunci</button>
         <a href="sim.html" target="_blank"><button class="b-abu">🧪 Panel Simulator</button></a>
         <a href="jamaah.html?id=jm02" target="_blank"><button class="b-abu">🪪 Contoh Kartu Jamaah</button></a>
       </div>

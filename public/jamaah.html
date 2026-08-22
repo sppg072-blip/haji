@@ -39,7 +39,7 @@ button{border:none;border-radius:12px;padding:15px;font-size:15px;font-weight:80
 </head>
 <body>
 <div class="kartu">
-  <div class="kpala"><div style="font-size:10px;letter-spacing:3px;font-weight:800;opacity:.85;margin-bottom:8px">IPHI TAMBAKROMO</div>
+  <div class="kpala"><div style="font-size:10px;letter-spacing:3px;font-weight:800;opacity:.85">IPHI TAMBAKROMO</div><div style="font-size:9px;opacity:.8;margin-bottom:8px">Kec. Tambakromo · Kab. Pati · Jawa Tengah · Indonesia</div>
     <div class="ava" id="ava">--</div>
     <h1 id="nama">Memuat…</h1>
     <small id="regu">—</small>
@@ -56,7 +56,7 @@ button{border:none;border-radius:12px;padding:15px;font-size:15px;font-weight:80
     </div>
     <div class="hasil" id="hasil"></div>
   </div>
-  <div class="kaki">Kartu Keselamatan Jamaah — <b>IPHI TAMBAKROMO</b> · Tracking Amanah Mengawal Barisan · Awasi Kendali Rombongan · Optimalisasi Manajemen Operasional · tunjukkan QR ini kepada ketua regu · data lokasi hanya dikirim saat tombol ditekan</div>
+  <div class="kaki">Kartu Keselamatan Jamaah — <b>IPHI TAMBAKROMO</b>, Kec. Tambakromo, Kab. Pati, Jawa Tengah, Indonesia · Tracking Amanah Mengawal Barisan · Awasi Kendali Rombongan · Optimalisasi Manajemen Operasional · tunjukkan QR ini kepada ketua regu · data lokasi hanya dikirim saat tombol ditekan</div>
 </div>
 <script>
 const id = new URLSearchParams(location.search).get('id') || 'jm01';
@@ -82,8 +82,13 @@ async function kirim(path, lat, lng, metode){
   document.getElementById('hasil').textContent = d.ok ? '✅ Terkirim — ketua regu telah diberi tahu' : '❌ Gagal mengirim';
 }
 function posisiLalu(cb){
-  if(navigator.geolocation) navigator.geolocation.getCurrentPosition(p=>cb(p.coords.latitude,p.coords.longitude),()=>cb(21.4225,39.8262),{enableHighAccuracy:true,timeout:4000});
-  else cb(21.4225,39.8262);
+  if(!navigator.geolocation){ cb(21.4225,39.8262); return; }
+  const opsi={enableHighAccuracy:true,timeout:8000,maximumAge:0};
+  navigator.geolocation.getCurrentPosition(p1=>{
+    if(p1.coords.accuracy && p1.coords.accuracy>60){ /* akurasi jelek: coba sekali lagi */
+      navigator.geolocation.getCurrentPosition(p2=>cb(p2.coords.latitude,p2.coords.longitude),()=>cb(p1.coords.latitude,p1.coords.longitude),opsi);
+    } else cb(p1.coords.latitude,p1.coords.longitude);
+  },()=>cb(21.4225,39.8262),opsi);
 }
 function sayaDiSini(){ posisiLalu((lat,lng)=>kirim('/api/checkin',lat,lng,'kartu-jamaah')); }
 function sos(){ posisiLalu((lat,lng)=>kirim('/api/sos',lat,lng)); }
