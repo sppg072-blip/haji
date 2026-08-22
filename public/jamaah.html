@@ -95,7 +95,9 @@ async function init(){
   if (m.foto) { ava.innerHTML = '<img src="' + m.foto + '" alt="foto jamaah">'; }
   else ava.textContent = m.nama.replace(/^(H\.|Hj\.)\s*/,'').split(' ').slice(0,2).map(x=>x[0]).join('');
   if(m.catatan) document.getElementById('regu').textContent += ' · ' + m.catatan;
-  if(!m.punya_hp) document.getElementById('tagBle').innerHTML = '<span class="tag-ble">⌚ Pengguna Gelang BLE — tombol di bawah untuk pendamping</span>';
+  const tagBle = document.getElementById('tagBle');
+  if(m.punya_hp && m.punya_gelang) tagBle.innerHTML = '<span class="tag-ble">📱+⌚ Membawa HP & gelang BLE</span>';
+  else if(!m.punya_hp) tagBle.innerHTML = '<span class="tag-ble">⌚ Pengguna Gelang BLE — tombol di bawah untuk pendamping</span>';
   document.getElementById('info').innerHTML = `
     <div><b>Paspor</b>${m.paspor||'-'}</div><div><b>Usia</b>${m.umur||'-'} th</div>
     <div><b>Hotel</b>${m.hotel||'-'}</div><div><b>Zona terakhir</b>${m.zona||'—'}</div>

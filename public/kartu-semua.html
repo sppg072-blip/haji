@@ -74,7 +74,7 @@ if (!SESI || (SESI.peran!=='admin' && SESI.peran!=='ketrom')){
               <div class="sub-negara">Kec. Tambakromo · Kab. Pati · Jawa Tengah</div>
             </div>
           </div>
-          <span class="peran">${m.punya_hp?'📱 BER-HP':'⌚ GELANG BLE'}</span>
+          <span class="peran">${m.punya_hp&&m.punya_gelang?'📱+⌚ HP & GELANG':(m.punya_hp?'📱 BER-HP':'⌚ GELANG BLE')}</span>
         </div>
         <div class="badan">
           ${m.foto?`<img class="foto" src="${esc(m.foto)}">`:`<div class="foto">${esc(m.nama.replace(/^(H\.|Hj\.)\s*/,'').split(' ').slice(0,2).map(x=>x[0]).join(''))}</div>`}

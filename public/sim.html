@@ -61,7 +61,7 @@ async function mulai(){
       if (Math.random()<.04) tujuan[m.id]=acakTujuan();
     }
     const radar = st.jamaah.find(x=>x.punya_hp && x.posisi);
-    if (radar) for (const g of st.jamaah.filter(x=>!x.punya_hp)) {
+    if (radar) for (const g of st.jamaah.filter(x=>x.punya_gelang)) {
       const gp = g.posisi || radar.posisi;
       if (Math.hypot(radar.posisi.lat-gp.lat, radar.posisi.lng-gp.lng) < .0023) {
         const r = await post('/api/ble',{beaconId:g.beacon_id,lat:radar.posisi.lat+(Math.random()-.5)*4e-4,lng:radar.posisi.lng+(Math.random()-.5)*4e-4});

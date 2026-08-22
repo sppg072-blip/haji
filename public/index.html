@@ -257,7 +257,10 @@ tr:hover td{background:#F6FAF7}
   </div>
   <label>Hotel</label><input id="fHotel" placeholder="Hotel Al-Safa">
   <label>Perangkat</label>
-  <select id="fHP"><option value="1">📱 Bawa smartphone aktif</option><option value="0">⌚ Hanya gelang BLE (lansia)</option></select>
+  <div style="display:flex;gap:14px;flex-wrap:wrap;margin:4px 0 10px">
+    <label style="display:flex;align-items:center;gap:6px;margin:0"><input type="checkbox" id="fHP" style="width:auto;margin:0"> 📱 Bawa smartphone aktif</label>
+    <label style="display:flex;align-items:center;gap:6px;margin:0"><input type="checkbox" id="fGelang" style="width:auto;margin:0"> ⌚ Pakai gelang BLE</label>
+  </div>
   <div id="wrapBeacon"><label>ID Gelang (untuk lansia)</label><input id="fBeacon"></div>
   <label>Catatan</label><input id="fCatatan">
   <label>Foto (otomatis dikompres)</label>

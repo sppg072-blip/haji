@@ -6,7 +6,8 @@ CREATE TABLE IF NOT EXISTS jamaah (
   id TEXT PRIMARY KEY,
   nama TEXT NOT NULL,
   paspor TEXT, hp TEXT, umur INTEGER, regu TEXT, hotel TEXT,
-  punya_hp INTEGER DEFAULT 1,               -- 1 = bawa smartphone (Fase 2), 0 = hanya gelang BLE (Fase 3)
+  punya_hp INTEGER DEFAULT 1,               -- 1 = bawa smartphone (Fase 2)
+  punya_gelang INTEGER DEFAULT 0,           -- 1 = memakai gelang BLE (Fase 3) — boleh bersamaan dengan HP
   beacon_id TEXT,
   catatan TEXT,
   foto TEXT,                                -- data-URI JPEG terkompres / URL
