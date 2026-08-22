@@ -67,7 +67,7 @@ function keluar(bool) { if (bool !== true) api('/api/logout', { method: 'POST' }
 
 /* ---------- INIT ---------- */
 function initApp() {
-  const nav = document.getElementById('nav'); nav.style.display = '';
+  document.getElementById('btnMenu').style.display = 'block';
   document.getElementById('wajahToggle').style.display = '';
   document.getElementById('topbar').style.display = '';
   document.querySelector('#loginOv').style.display = 'none';
@@ -193,48 +193,66 @@ async function resetZona() {
   await pasangZonaIndonesia('🔄 Zona Tracking Indonesia direset ke posisi Anda');
 }
 
-/* ---------- NAV (role-aware) ---------- */
-const VIEW_LABEL = { dash: '🗺️ Dashboard', kelola: '🛂 Kelola Jamaah', pengguna: '👥 Pengguna', simulasi: '🥾 Simulasi', progres: '📊 Progres Latihan' };
-function menuItems() {
+/* ---------- SIDEBAR / DRAWER (menu dikelompokkan, bisa ditutup) ---------- */
+let aktifV = 'dash';
+function bukaDrawer() {
+  document.getElementById('drawer').classList.add('on');
+  document.getElementById('drawerBek').classList.add('on');
+}
+function tutupDrawer() {
+  document.getElementById('drawer').classList.remove('on');
+  document.getElementById('drawerBek').classList.remove('on');
+}
+/* Menu dikelompokkan per fungsi supaya tidak bertebaran */
+function menuGrup() {
   const p = S.sesi && S.sesi.peran;
   const w = S.wajah;
-  const isInd = S.lokasi === 'indonesia';        // indonesia: simulasi + tracking; makkah: hanya tracking
-  const items = [];
-  items.push({ v: 'dash', l: '🗺️ Dashboard' });
-  if (p === 'admin') items.push({ v: 'kelola', l: '🛂 Kelola Jamaah' });
-  if (p === 'admin') items.push({ v: 'pengguna', l: '👥 Pengguna' });
-  const bolehKal = (p === 'admin' || p === 'ketrom');   // kalibrasi & reset hanya admin/karom
-  // Progres Latihan & Simulasi hanya relevan di Indonesia (latihan pra-berangkat)
-  if (isInd && (p === 'admin' || p === 'ketrom' || p === 'ketua-regu')) items.push({ v: 'progres', l: '📊 Progres Latihan' });
-  // tombol ganti lokasi (selalu)
-  items.push({ l: '📍 Ganti Lokasi (' + (isInd ? '🇮🇩 Indonesia' : '🕋 Makkah') + ')', act: 'gantiLokasi()' });
+  const isInd = S.lokasi === 'indonesia';          // indonesia: simulasi + tracking; makkah: hanya tracking
+  const boleh = (p === 'admin' || p === 'ketrom'); // kalibrasi & reset hanya admin/karom
+  const g = [];
+  // --- utama ---
+  const utama = [{ v: 'dash', l: '🗺️ Dashboard' }];
+  if (p === 'admin') utama.push({ v: 'kelola', l: '🛂 Kelola Jamaah' }, { v: 'pengguna', l: '👥 Pengguna' });
+  if (isInd && (p === 'admin' || p === 'ketrom' || p === 'ketua-regu')) utama.push({ v: 'progres', l: '📊 Progres Latihan' });
+  g.push({ t: 'Utama', items: utama });
+  // --- mode terkait ---
   if (w === 'latihan') {
-    if (isInd) items.push({ v: 'simulasi', l: '🥾 Setup Simulasi' });
-    if (isInd) items.push({ l: '🥾 Latihan Mandiri', href: 'latihan.html' });
-    if (isInd && p === 'admin') items.push({ l: '🧪 Simulator', href: 'sim.html' });     // Simulator hanya admin
-    if (bolehKal) { items.push({ l: '🎯 Kalibrasi Titik', act: 'bukaKal()' }); items.push({ l: '📋 Riwayat Kalibrasi', act: 'bukaKalLog()' }); }
+    const it = [];
+    if (isInd) it.push({ v: 'simulasi', l: '🥾 Setup Simulasi' });
+    if (isInd) it.push({ l: '🥾 Latihan Mandiri', href: 'latihan.html' });
+    if (isInd && p === 'admin') it.push({ l: '🧪 Simulator Perangkat', href: 'sim.html' });
+    if (it.length) g.push({ t: 'Simulasi', items: it });
   } else {
-    if (bolehKal) { items.push({ l: '🎯 Kalibrasi Titik', act: 'bukaKal()' }); items.push({ l: '📋 Riwayat Kalibrasi', act: 'bukaKalLog()' }); items.push({ l: '🔁 Reset Zona Lokasi', act: 'resetZona()' }); }
-    items.push({ l: '🖨️ Kartu Massal', href: 'kartu-semua.html' });
+    const it = [{ l: '🖨️ Kartu Massal', href: 'kartu-semua.html' }];
+    g.push({ t: 'Tracking', items: it });
   }
-  return items;
+  // --- kalibrasi & zona ---
+  if (boleh) {
+    const it = [{ l: '🎯 Kalibrasi Titik', act: 'bukaKal()' }, { l: '📋 Riwayat Kalibrasi', act: 'bukaKalLog()' }];
+    if (w !== 'latihan') it.push({ l: '🔁 Reset Zona Lokasi', act: 'resetZona()' });
+    g.push({ t: 'Zona & Kalibrasi', items: it });
+  }
+  // --- lokasi & akun ---
+  g.push({ t: 'Lainnya', items: [
+    { l: '📍 Ganti Lokasi (' + (isInd ? '🇮🇩 Indonesia' : '🕋 Makkah') + ')', act: 'gantiLokasi()' },
+    { l: '🚪 Keluar', act: 'keluar()' },
+  ]});
+  return g;
 }
 function renderNav() {
-  const nav = document.getElementById('nav');
-  nav.innerHTML = menuItems().map((it, i) =>
-    it.href ? `<a class="navlink" href="${it.href}" target="_blank">${it.l}</a>`
-    : `<button class="navlink ${it.v === 'dash' && !state ? 'on' : ''}" onclick="${it.act || `tampilView('${it.v}')`}">${it.l}</button>`).join('');
-  // highlight active view
-  nav.querySelectorAll('button.navlink').forEach(b => b.classList.toggle('on', (b.textContent.match(/(Dashboard|Kelola|Pengguna|Simulasi)/) || [])[0] === aktifViewLabel()));
-}
-function aktifViewLabel() {
-  const on = document.querySelector('.view.on'); if (!on) return '';
-  const map = { 'view-dash': 'Dashboard', 'view-kelola': 'Kelola', 'view-pengguna': 'Pengguna', 'view-simulasi': 'Simulasi', 'view-progres': 'Progres Latihan' };
-  return map[on.id] || '';
+  const nav = document.getElementById('nav'); if (!nav) return;
+  nav.innerHTML = menuGrup().map(g => `
+    <div class="dr-grup">${g.t}</div>
+    ${g.items.map(it => it.href
+      ? `<a class="dr-item" href="${it.href}" target="_blank" rel="noopener">${it.l}<small>↗</small></a>`
+      : `<button class="dr-item ${it.v === aktifV ? 'on' : ''}" onclick="tutupDrawer();${it.act || `tampilView('${it.v}')`}">${it.l}</button>`).join('')}`).join('');
 }
 function tampilView(v) {
+  aktifV = v;
   ['view-dash','view-kelola','view-pengguna','view-simulasi','view-progres'].forEach(id => document.getElementById(id).classList.toggle('on', id === 'view-' + v));
+  document.body.classList.toggle('non-dash', v !== 'dash');   // tab Peta/Panel hanya di dashboard
   renderNav();
+  tutupDrawer();
   if (v === 'kelola') muatJamaah();
   if (v === 'pengguna') muatUsers();
   if (v === 'simulasi') muatSesi();
@@ -267,6 +285,7 @@ function renderSesiInfo() {
     ? ' · 🥾 Simulasi' + (state && state.sesiId ? ' · sesi ' + state.sesiId : ' · tanpa sesi')
     : ' · 🕋 Tracking · ' + lok;
   el.textContent = (lbl || '') + w;
+  const dr = document.getElementById('drSesi'); if (dr) dr.textContent = (lbl || '') + w;
 }
 
 /* ---------- PETA ---------- */
@@ -282,7 +301,7 @@ function initPeta() {
     document.getElementById('peta').style.cursor = '';
     kirimKalKe(lat, lng, 'peta');
   });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') kalPilihBatal(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { kalPilihBatal(); tutupDrawer(); } });
 }
 function gambarZona() {
   if (!peta || !state) return;
