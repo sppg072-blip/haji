@@ -83,17 +83,28 @@ document.getElementById('daftarLatihan').innerHTML = LATIHAN.map((x,i)=>`
     <button onclick="mulai(${i})">Mulai</button>
   </div>`).join('');
 
+let gpsStatus = 'idle'; // idle | mencari | aktif | gagal | simulasi
+
 function mulai(i){
-  if (!nama()) { alert('Isi dulu nama Anda di kotak paling atas — supaya pembimbing tahu yang latihan itu Anda.'); document.getElementById('namaPeserta').focus(); return; }
-  if (!navigator.geolocation) { alert('GPS tidak didukung perangkat ini'); return; }
+  if (!nama()) { alert('Isi dulu nama Anda di kotak paling atas.'); document.getElementById('namaPeserta').focus(); return; }
   const L = LATIHAN[i];
   lt = { aktif:true, target:L[2], meter:0, t0:Date.now(), akhir:null, judul:L[0] };
   document.getElementById('run').style.display='';
-  document.getElementById('runJudul').textContent = '🥾 ' + L[0] + ' — target ' + L[2].toLocaleString('id-ID') + ' m';
+  document.getElementById('runJudul').textContent = '\u{1F9B3} ' + L[0] + ' \u2014 target ' + L[2].toLocaleString('id-ID') + ' m';
   window.scrollTo({top:0,behavior:'smooth'});
+
+  if (!navigator.geolocation) {
+    tampilGagal('Perangkat ini TIDAK mendukung GPS. Gunakan HP dengan GPS atau aktifkan mode simulasi.');
+    return;
+  }
+
+  gpsStatus = 'mencari';
+  tampilInfo('📡 <b>Mencari sinyal GPS...</b><br>Izinkan akses lokasi di browser (tombol "Izinkan" pada popup).<br>Tunggu 5-15 detik di ruang terbuka.');
+
   watch = navigator.geolocation.watchPosition(p=>{
     if(!lt.aktif) return;
     const c=p.coords;
+    gpsStatus = 'aktif';
     if(lt.akhir){
       const R=6371000,r=Math.PI/180,dLa=(c.latitude-lt.akhir.lat)*r,dLo=(c.longitude-lt.akhir.lng)*r;
       const x=Math.sin(dLa/2)**2+Math.cos(lt.akhir.lat*r)*Math.cos(c.latitude*r)*Math.sin(dLo/2)**2;
@@ -103,9 +114,37 @@ function mulai(i){
     } else lt.akhir={lat:c.latitude,lng:c.longitude,ts:p.timestamp};
     const pct=Math.min(100,Math.round(lt.meter/lt.target*100));
     document.getElementById('runBar').style.width=pct+'%';
-    document.getElementById('runInfo').innerHTML=`Telah berjalan <b>${Math.round(lt.meter).toLocaleString('id-ID')} m</b> dari ${lt.target.toLocaleString('id-ID')} m (${pct}%) — arah bebas, yang penting kakinya jalan`;
-  },()=>{},{enableHighAccuracy:true,maximumAge:1000});
+    tampilInfo(`\u2705 GPS AKTIF (akurasi \u00b1${Math.round(c.accuracy)}m)<br>Telah berjalan <b>${Math.round(lt.meter).toLocaleString('id-ID')} m</b> dari ${lt.target.toLocaleString('id-ID')} m (${pct}%)<br><small>Arah bebas — yang penting kakinya jalan</small>`);
+  }, (err)=>{
+    gpsStatus = 'gagal';
+    let pesan = '';
+    if (err.code === 1) pesan = 'Akses lokasi DITOLAK. Klik ikon \u{1F510} di address bar \u2192 Izinkan Lokasi \u2192 muat ulang halaman.';
+    else if (err.code === 2) pesan = 'Sinyal GPS tidak tersedia. Pastikan Anda di ruang terbuka, GPS/Location Services aktif di pengaturan HP.';
+    else if (err.code === 3) pesan = 'Waktu tunggu GPS habis. Coba lagi di ruang terbuka, atau gunakan mode simulasi.';
+    else pesan = 'GPS gagal: ' + err.message;
+    tampilGagal(pesan);
+  }, {enableHighAccuracy:true, maximumAge:1000, timeout:20000});
 }
+
+function tampilInfo(html){ document.getElementById('runInfo').innerHTML = html; }
+function tampilGagal(pesan){
+  tampilInfo(`\u274C <b>GPS TIDAK BERFUNGSI</b><br>${pesan}<br><br>` +
+    `<button onclick="mulaiSimulasi()" style="border:none;border-radius:10px;padding:12px 18px;font-weight:800;background:#0E7490;color:#fff;cursor:pointer;font-size:13px">\u{1F9EA} Coba Mode Simulasi (tanpa GPS)</button>`);
+}
+function mulaiSimulasi(){
+  gpsStatus = 'simulasi';
+  lt.aktif = true;
+  tampilInfo('\u{1F9EA} <b>MODE SIMULASI AKTIF</b> \u2014 meter bertambah otomatis 80m/detik untuk testing.<br><small>Untuk latihan nyata: buka di HP dengan GPS aktif</small>');
+  simTimer = setInterval(()=>{
+    if(!lt.aktif) { clearInterval(simTimer); return; }
+    lt.meter += 80;
+    const pct=Math.min(100,Math.round(lt.meter/lt.target*100));
+    document.getElementById('runBar').style.width=pct+'%';
+    tampilInfo(`\u{1F9EA} SIMULASI \u00b7 <b>${Math.round(lt.meter).toLocaleString('id-ID')} m</b> / ${lt.target.toLocaleString('id-ID')} m (${pct}%)`);
+    if (pct>=100) { stop(true); }
+  }, 1000);
+}
+let simTimer = null;
 async function stop(klaim){
   if(!lt.aktif) return;
   lt.aktif=false; if(watch!=null) navigator.geolocation.clearWatch(watch);
