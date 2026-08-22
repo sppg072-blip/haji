@@ -532,6 +532,10 @@ export default {
       if (USER.peran !== 'admin' && USER.peran !== 'ketrom') return j({ ok: false, error: 'khusus Admin / KaRom' }, 403);
       const b = await request.json().catch(() => ({}));
       const lokasi = (b.lokasi === 'indonesia') ? 'indonesia' : 'makkah';
+      // Bila minta Indonesia tapi koordinat tidak lengkap -> error jelas (bukan diam-diam reset ke Makkah)
+      if (lokasi === 'indonesia') {
+        if (!Number.isFinite(b.lat) || !Number.isFinite(b.lng)) return j({ ok: false, error: 'butuh koordinat (posisi Anda) bila lokasi=Indonesia' }, 400);
+      }
       if (lokasi === 'makkah') {
         // reset ke koordinat asli Makkah (sesi live)
         await DB.prepare('DELETE FROM zona WHERE sesi_id=? AND mode=?').bind('live', 'nyata').run();

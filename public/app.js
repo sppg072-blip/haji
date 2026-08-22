@@ -20,8 +20,12 @@ async function api(path, opts = {}) {
   const h = { 'content-type': 'application/json', ...(opts.headers || {}) };
   if (S.tok) h['authorization'] = 'Bearer ' + S.tok;
   const r = await fetch(path, { ...opts, headers: h });
-  let d; try { d = await r.json(); } catch(e){ d = { ok:false, error:'respons tidak valid' }; }
-  if (r.status === 401 || (d && d.ok === false && d.error === 'tidak terautentikasi')) { keluar(true); throw new Error('unauthorized'); }
+  let d; try { d = await r.json(); } catch(e){ d = { ok:false, error:'Gagal memproses permintaan (respons tidak valid / koneksi bermasalah)' }; }
+  if (r.status === 401 || (d && d.ok === false && d.error === 'tidak terautentikasi')) {
+    toast('Sesi berakhir / login ulang diperlukan', true); keluar(true); throw new Error('unauthorized');
+  }
+  // pastikan error server tampil apa adanya
+  if (!d.ok && !d.error) d.error = 'Gagal memproses permintaan';
   return d;
 }
 
@@ -93,7 +97,11 @@ async function setZonaLokasi() {
     const r = await api('/api/zone/track', { method:'POST', body: JSON.stringify({ lokasi:'indonesia', lat:p.coords.latitude, lng:p.coords.longitude }) });
     if (r.ok) { toast('🇮🇩 Zona Tracking Indonesia ditempatkan di posisi Anda'); polling(); if (peta) peta.flyTo([p.coords.latitude,p.coords.longitude],13); }
     else toast('Gagal: '+(r.error||''), true);
-  }, () => toast('Tidak bisa membaca lokasi — set zona manual via 🎯 Kalibrasi', true), { enableHighAccuracy:true, timeout:10000 });
+  }, err => {
+    toast('⚠️ Lokasi GPS tidak terbaca. Zona Indonesia dipindahkan ke koordinat perkiraan (Semarang).\nGunakan 🎯 Kalibrasi Titik untuk menyesuaikan.', true);
+    api('/api/zone/track', { method:'POST', body: JSON.stringify({ lokasi:'indonesia', lat:-6.9932, lng:110.4203 }) })
+      .then(r => { if (r.ok){ polling(); } });
+  }, { enableHighAccuracy:true, timeout:10000 });
 }
 
 /* ---------- WAJAH ---------- */
@@ -127,12 +135,17 @@ async function resetZona() {
     return;
   }
   if (!confirm('Kembalikan zona Tracking Indonesia ke posisi Anda saat ini (proporsi jarak asli)?\nIni menghapus hasil kalibrasi sebelumnya di mode Tracking Indonesia.')) return;
-  if (!navigator.geolocation) { toast('Perangkat tidak mendukung lokasi', true); return; }
+  if (!navigator.geolocation) { toast('Perangkat tidak mendukung lokasi — zona Indonesia dikalibrasi manual via 🎯 Kalibrasi.', true); return; }
   navigator.geolocation.getCurrentPosition(async p => {
     const r = await api('/api/zone/track', { method:'POST', body: JSON.stringify({ lokasi:'indonesia', lat:p.coords.latitude, lng:p.coords.longitude }) });
     if (r.ok) { toast('🔄 Zona Tracking Indonesia direset ke posisi Anda'); polling(); if (peta) peta.flyTo([p.coords.latitude,p.coords.longitude],13); }
     else toast('Gagal: '+(r.error||''), true);
-  }, () => toast('Tidak bisa membaca lokasi', true), { enableHighAccuracy:true, timeout:10000 });
+  }, err => {
+    // GPS gagal: gunakan titik pusat Semarang sebagai fallback + beri tahu
+    toast('⚠️ Lokasi GPS tidak terbaca. Zona Indonesia dipindahkan ke koordinat perkiraan (Semarang).\nGunakan 🎯 Kalibrasi Titik untuk menyesuaikan.', true);
+    api('/api/zone/track', { method:'POST', body: JSON.stringify({ lokasi:'indonesia', lat:-6.9932, lng:110.4203 }) })
+      .then(r => { if (r.ok){ polling(); } });
+  }, { enableHighAccuracy:true, timeout:10000 });
 }
 
 /* ---------- NAV (role-aware) ---------- */
