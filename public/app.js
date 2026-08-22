@@ -71,19 +71,21 @@ function initApp() {
   document.getElementById('wajahToggle').style.display = '';
   document.getElementById('topbar').style.display = '';
   document.querySelector('#loginOv').style.display = 'none';
-  // pilih lokasi dulu (Makkah / Indonesia), lalu pilih mode
-  document.getElementById('lokasiOv').style.display = 'flex';
+  // alur: login -> pilih lokasi (sekali) -> pilih mode. Kalau sudah pernah pilih, langsung masuk.
+  if (!localStorage.getItem(LS.lokasi)) {
+    document.getElementById('lokasiOv').style.display = 'flex';
+  } else {
+    document.getElementById('modeOv').style.display = 'flex';   // masih perlu pilih mode tiap sesi
+  }
 }
 
 /* ---------- LOKASI (Makkah / Indonesia) ---------- */
-/* Pilih lokasi; kalau Tracking & Indonesia, minta posisi untuk set zona default. */
-async function pilihLokasi(l) {
+/* Pilih lokasi, lalu pilih mode (Simulasi/Tracking). Set zona Tracking Indonesia dilakukan di pilihWajah. */
+function pilihLokasi(l) {
   S.lokasi = l;
   document.getElementById('lokasiOv').style.display = 'none';
-  // Jika Tracking di Indonesia & belum ada zona, tawarkan set zona proporsional
-  if (l === 'indonesia' && S.wajah === 'nyata') { await setZonaLokasi(); }
-  if (!S.wajah) { document.getElementById('modeOv').style.display = 'flex'; return; }  // masih perlu pilih mode
-  polling(true); renderNav();
+  // selalu minta pilih mode setelah memilih lokasi (alur: login -> lokasi -> mode)
+  document.getElementById('modeOv').style.display = 'flex';
 }
 /* Set zona default sesuai lokasi (Indonesia = posisi Anda; Makkah = koordinat asli). */
 async function setZonaLokasi() {
