@@ -12,27 +12,28 @@ body{background:#EEF3F0;padding:14px}
 .alat b{font-size:13px;color:var(--hijau)}
 button{border:none;border-radius:10px;padding:11px 16px;font-size:13px;font-weight:800;cursor:pointer;background:var(--hijau);color:#fff}
 .b2{background:#E8F1EC;color:var(--hijau)}
-.hal{display:grid;grid-template-columns:repeat(2,86mm);gap:4mm;justify-content:center}
-.kkartu{width:86mm;height:55mm;border:1px dashed #9DB4A8;border-radius:3mm;padding:3mm;display:flex;gap:3mm;overflow:hidden;background:#fff}
-.kiri{width:16mm;flex-shrink:0;display:flex;flex-direction:column;align-items:center;gap:1mm}
-.foto{width:14mm;height:18mm;border-radius:1.5mm;object-fit:cover;background:#E8F1EC;display:flex;align-items:center;justify-content:center;font-weight:800;color:var(--hijau);font-size:4mm;border:0.4mm solid #C9DAD0}
+.hal{display:grid;grid-template-columns:repeat(2,100mm);gap:3mm;justify-content:center}
+.kkartu{width:100mm;height:138mm;border:1px dashed #9DB4A8;border-radius:4mm;padding:5mm;display:flex;flex-direction:column;overflow:hidden;background:#fff}
+.kepala{display:flex;justify-content:space-between;align-items:center;border-bottom:0.6mm solid var(--hijau);padding-bottom:2mm;margin-bottom:3mm}
+.brand{font-size:4mm;letter-spacing:0.8mm;font-weight:900;color:var(--hijau)}
+.peran{background:var(--hijau);color:#fff;font-size:3mm;font-weight:800;border-radius:1.2mm;padding:0.8mm 2.4mm}
+.badan{display:flex;gap:4mm;align-items:center}
+.foto{width:30mm;height:38mm;border-radius:2mm;object-fit:cover;background:#E8F1EC;display:flex;align-items:center;justify-content:center;font-weight:900;color:var(--hijau);font-size:10mm;border:0.5mm solid #C9DAD0;flex-shrink:0}
 .tengah{flex:1;min-width:0}
-.brand{font-size:2.4mm;letter-spacing:0.5mm;font-weight:800;color:var(--hijau)}
-.nama{font-size:3.6mm;font-weight:800;color:#1F2A25;line-height:1.15;margin:0.8mm 0}
-.meta{font-size:2.5mm;color:#4A5B52;line-height:1.5}
+.nama{font-size:6.5mm;font-weight:900;color:#1F2A25;line-height:1.1;margin-bottom:2mm}
+.meta{font-size:3.4mm;color:#3C4A42;line-height:1.7}
 .meta b{color:#1F2A25}
-.peran{display:inline-block;background:var(--hijau);color:#fff;font-size:2.2mm;font-weight:800;border-radius:1mm;padding:0.4mm 1.6mm;margin-top:0.8mm}
-.kanan{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0.8mm}
-.qr{width:16mm;height:16mm;background:#fff}
-.qr img,.qrcanvas{width:16mm!important;height:16mm!important}
-.qrteks{font-size:1.9mm;color:#5A6B62;text-align:center;line-height:1.3}
-.sos{font-size:2mm;color:var(--merah);font-weight:800;text-align:center}
+.qrblok{display:flex;gap:4mm;align-items:center;justify-content:center;margin:4mm 0 3mm}
+.qr{width:26mm;height:26mm;background:#fff;flex-shrink:0}
+.qr img{width:26mm!important;height:26mm!important}
+.qrteks{font-size:3.2mm;color:#4A5B52;text-align:left;line-height:1.5}
+.sos{font-size:3mm;color:#fff;background:var(--merah);border-radius:1.5mm;padding:2mm;text-align:center;font-weight:800;margin-top:auto}
 @media print{
   body{background:#fff;padding:0}
   .alat{display:none}
   .hal{gap:0;justify-content:flex-start}
   .kkartu{border:0.3mm dashed #888;border-radius:0;page-break-inside:avoid;break-inside:avoid}
-  @page{size:A4 portrait;margin:8mm}
+  @page{size:A4 portrait;margin:5mm}
 }
 </style>
 </head>
@@ -41,7 +42,7 @@ button{border:none;border-radius:10px;padding:11px 16px;font-size:13px;font-weig
   <b>🖨️ Cetak Kartu Jamaah — IPHI TAMBAKROMO</b>
   <button onclick="window.print()">🖨️ Cetak Sekarang</button>
   <button class="b2" onclick="location.href='admin.html'">← Kembali</button>
-  <small style="color:#5A6B62">A4 potret · 10 kartu/halaman (85×54 mm) · cetak di karton/HRD lalu potong & laminasi, gantung dengan tali</small>
+  <small style="color:#5A6B62">A4 potret · <b>2 kartu/halaman (100×138 mm — ukuran kartu leher)</b> · cetak di karton/kertas tebal → potong → laminasi → tali gantung</small>
 </div>
 <div class="hal" id="hal"></div>
 <script>
@@ -54,25 +55,24 @@ if (!SESI || (SESI.peran!=='admin' && SESI.peran!=='ketrom')){
     const host = location.origin;
     document.getElementById('hal').innerHTML = d.jamaah.map(m=>`
       <div class="kkartu">
-        <div class="kiri">
+        <div class="kepala"><span class="brand">IPHI TAMBAKROMO</span><span class="peran">${m.punya_hp?'📱 BER-HP':'⌚ GELANG BLE'}</span></div>
+        <div class="badan">
           ${m.foto?`<img class="foto" src="${m.foto}">`:`<div class="foto">${m.nama.replace(/^(H\.|Hj\.)\s*/,'').split(' ').slice(0,2).map(x=>x[0]).join('')}</div>`}
-          <span class="peran">${m.punya_hp?'📱 BER-HP':'⌚ GELANG'}</span>
-        </div>
-        <div class="tengah">
-          <div class="brand">IPHI TAMBAKROMO</div>
-          <div class="nama">${m.nama}</div>
-          <div class="meta">
-            <b>Regu:</b> ${m.regu||'-'}<br>
-            <b>Paspor:</b> ${m.paspor||'-'} · <b>Hotel:</b> ${m.hotel||'-'}<br>
-            ${m.catatan?`<i>${m.catatan}</i><br>`:''}
-            Jika terpisah: tekan <b style="color:var(--merah)">SOS</b> di kartu digital<br>atau tunjukkan QR ini kepada petugas
+          <div class="tengah">
+            <div class="nama">${m.nama}</div>
+            <div class="meta">
+              <b>Regu:</b> ${m.regu||'-'}<br>
+              <b>Paspor:</b> ${m.paspor||'-'}<br>
+              <b>Hotel:</b> ${m.hotel||'-'}
+              ${m.catatan?`<br><i>${m.catatan}</i>`:''}
+            </div>
           </div>
-          <div class="sos">🆘 Darurat: hubungi Ketua Regu</div>
         </div>
-        <div class="kanan">
+        <div class="qrblok">
           <div class="qr" id="qr-${m.id}"></div>
-          <div class="qrteks">Scan untuk<br>kartu digital &<br>posisi terakhir</div>
+          <div class="qrteks">Jika terpisah dari rombongan,<br>SCAN kode ini atau tunjukkan kartu<br>kepada petugas / polisi haji<br><b>posisi terakhir pemilik kartu</b></div>
         </div>
+        <div class="sos">🆘 DARURAT — TEKAN "SOS" DI KARTU DIGITAL · HUBUNGI KETUA REGU</div>
       </div>`).join('');
     d.jamaah.forEach(m=>{ try { new QRCode(document.getElementById('qr-'+m.id), { text: host+'/jamaah?id='+m.id, width: 120, height: 120, correctLevel: QRCode.CorrectLevel.M }); } catch(e){} });
   })();
