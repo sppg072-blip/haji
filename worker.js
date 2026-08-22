@@ -64,11 +64,14 @@ export default {
     if (!path.startsWith('/api/')) return env.ASSETS.fetch(request);
 
     /* ---------- LOGIN PERAN (kode akses, bisa dioverride via wrangler vars) ---------- */
+    const BUAT_TABEL_USERS = () => DB.prepare("CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, sandi TEXT NOT NULL, nama TEXT DEFAULT '', peran TEXT NOT NULL, regu TEXT DEFAULT '', aktif INTEGER DEFAULT 1)").run();
     if (path === '/api/login' && request.method === 'POST') {
       const b = await request.json();
-      const KODE = { admin: env.KODE_ADMIN || 'IPHI-ADMIN', ketrom: env.KODE_KETROM || 'IPHI-KETROM', 'ketua-regu': env.KODE_REGU || 'IPHI-REGU' };
-      if (b && KODE[b.peran] && b.kode === KODE[b.peran]) return j({ ok: true, peran: b.peran, regu: b.regu || '' });
-      return j({ ok: false, error: 'kode akses salah' }, 401);
+      await BUAT_TABEL_USERS();
+      const u = await DB.prepare('SELECT * FROM users WHERE username=? AND sandi=? AND aktif=1')
+        .bind(String((b && b.user) || '').trim(), String((b && b.sandi) || '')).first();
+      if (!u) return j({ ok: false, error: 'nama pengguna / kata sandi salah' }, 401);
+      return j({ ok: true, peran: u.peran, regu: u.regu || '', nama: u.nama || u.username, user: u.username });
     }
 
     /* ---------- SEED (idempoten) ---------- */
@@ -86,17 +89,28 @@ export default {
       const jamaahSeed = [
         ['jm01', 'H. Ahmad Syaifuddin', 'X1189421', '0812-3100-101', 67, 'Regu 1 – Wisata Iman', 'Hotel Al-Safa', 1, null, 'Ketua Regu (pembimbing pendamping)'],
         ['jm02', 'Hj. Aminah Nurdiyanti', 'X1189422', '0812-3100-102', 63, 'Regu 1 – Wisata Iman', 'Hotel Al-Safa', 0, 'FSC-A172', 'Lansia, tidak bawa smartphone — GELANG BLE'],
-        ['jm03', 'H. Bambang Sutrisno', 'X1189423', '0812-3100-103', 58, 'Regu 1 – Wisata Iman', 'Hotel Al-Safa', 1, null, null],
-        ['jm04', 'Hj. Chodijah Maulana', 'X1189424', '0812-3100-104', 71, 'Regu 1 – Wisata Iman', 'Hotel Al-Safa', 0, 'FSC-A188', 'Lansia, kursi roda — GELANG BLE'],
-        ['jm05', 'H. Daud Rakhman', 'X1189425', '0812-3100-105', 61, 'Regu 1 – Wisata Iman', 'Hotel Al-Safa', 1, null, null],
-        ['jm06', 'Hj. Fatimah Az-Zahra', 'X1189426', '0812-3100-106', 66, 'Regu 1 – Wisata Iman', 'Hotel Al-Safa', 1, null, null],
-        ['jm07', 'H. Ganjar Prakoso', 'X1189427', '0812-3100-107', 59, 'Regu 1 – Wisata Iman', 'Hotel Al-Safa', 1, null, null],
-        ['jm08', 'Hj. Hasanah Budiyarti', 'X1189428', '0812-3100-108', 74, 'Regu 1 – Wisata Iman', 'Hotel Al-Safa', 0, 'FSC-A201', 'Lansia — GELANG BLE'],
-        ['jm09', 'H. Irfan Hakim', 'X1189429', '0812-3100-109', 55, 'Regu 1 – Wisata Iman', 'Hotel Al-Safa', 1, null, null],
-        ['jm10', 'Hj. Jasmin Rahmawati', 'X1189430', '0812-3100-110', 62, 'Regu 1 – Wisata Iman', 'Hotel Al-Safa', 1, null, null],
+        ['jm03', 'H. Bambang Sutrisno', 'X1189423', '0812-3100-103', 58, 'Regu 2 – Wisata Iman', 'Hotel Al-Safa', 1, null, null],
+        ['jm04', 'Hj. Chodijah Maulana', 'X1189424', '0812-3100-104', 71, 'Regu 2 – Wisata Iman', 'Hotel Al-Safa', 0, 'FSC-A188', 'Lansia, kursi roda — GELANG BLE'],
+        ['jm05', 'H. Daud Rakhman', 'X1189425', '0812-3100-105', 61, 'Regu 3 – Wisata Iman', 'Hotel Al-Safa', 1, null, null],
+        ['jm06', 'Hj. Fatimah Az-Zahra', 'X1189426', '0812-3100-106', 66, 'Regu 3 – Wisata Iman', 'Hotel Al-Safa', 1, null, null],
+        ['jm07', 'H. Ganjar Prakoso', 'X1189427', '0812-3100-107', 59, 'Regu 4 – Wisata Iman', 'Hotel Al-Safa', 1, null, null],
+        ['jm08', 'Hj. Hasanah Budiyarti', 'X1189428', '0812-3100-108', 74, 'Regu 4 – Wisata Iman', 'Hotel Al-Safa', 0, 'FSC-A201', 'Lansia — GELANG BLE'],
+        ['jm09', 'H. Irfan Hakim', 'X1189429', '0812-3100-109', 55, 'Regu 5 – Wisata Iman', 'Hotel Al-Safa', 1, null, null],
+        ['jm10', 'Hj. Jasmin Rahmawati', 'X1189430', '0812-3100-110', 62, 'Regu 5 – Wisata Iman', 'Hotel Al-Safa', 1, null, null],
       ];
       for (const z of zonaSeed) await DB.prepare('INSERT INTO zona VALUES (?,?,?,?,?,?)').bind(...z).run();
       for (const m of jamaahSeed) await DB.prepare('INSERT INTO jamaah VALUES (?,?,?,?,?,?,?,?,?,?,?)').bind(...m, '').run(); /* + kolom foto (kosong) */
+      /* akun default: admin/123, karom/123, karu1-5/123456 */
+      await BUAT_TABEL_USERS();
+      const uAda = await DB.prepare('SELECT COUNT(*) c FROM users').first();
+      if (!uAda || !uAda.c) {
+        const akun = [
+          ['u_admin', 'admin', '123', 'Admin IPHI', 'admin', ''],
+          ['u_karom', 'karom', '123', 'Ketua Rombongan', 'ketrom', ''],
+        ];
+        for (let n = 1; n <= 5; n++) akun.push([`u_karu${n}`, `karu${n}`, '123456', `Ketua Regu ${n}`, 'ketua-regu', `Regu ${n} – Wisata Iman`]);
+        for (const a of akun) await DB.prepare('INSERT INTO users VALUES (?,?,?,?,?,?,1)').bind(...a).run();
+      }
       // posisi awal: semua di hotel
       for (const m of jamaahSeed) {
         const lat = 21.4265 + (Math.random() - 0.5) * 0.002, lng = 39.8187 + (Math.random() - 0.5) * 0.002;
@@ -256,6 +270,39 @@ export default {
         return j({ ok: true, mode: 'makkah' });
       }
       return j({ ok: false, error: 'mode tidak dikenal' }, 400);
+    }
+
+    /* ---------- MANAJEMEN PENGGUNA (dipakai halaman Admin) ---------- */
+    if (path === '/api/users' && request.method === 'GET') {
+      await BUAT_TABEL_USERS();
+      const { results } = await DB.prepare('SELECT id, username, nama, peran, regu, aktif FROM users ORDER BY peran, username').all();
+      return j({ users: results || [] });
+    }
+    if (path === '/api/users' && request.method === 'POST') {
+      const b = await request.json();
+      if (!b || !b.username || !b.sandi || !b.peran) return j({ ok: false, error: 'username, sandi, dan peran wajib' }, 400);
+      const ada = await DB.prepare('SELECT id FROM users WHERE username=?').bind(String(b.username).trim()).first();
+      if (ada) return j({ ok: false, error: 'username sudah dipakai' }, 400);
+      const id = 'u' + Date.now().toString(36);
+      await DB.prepare('INSERT INTO users VALUES (?,?,?,?,?,?,1)').bind(id, String(b.username).trim(), String(b.sandi), b.nama || '', b.peran, (b.peran === 'ketua-regu') ? (b.regu || '') : '').run();
+      return j({ ok: true, id });
+    }
+    if (path.startsWith('/api/users/') && request.method === 'PUT') {
+      const id = decodeURIComponent(path.split('/')[3]);
+      const b = await request.json();
+      const u = await DB.prepare('SELECT * FROM users WHERE id=?').bind(id).first();
+      if (!u) return j({ ok: false, error: 'pengguna tidak ditemukan' }, 404);
+      await DB.prepare('UPDATE users SET username=?, sandi=?, nama=?, peran=?, regu=?, aktif=? WHERE id=?')
+        .bind(String(b.username || u.username).trim(), b.sandi || u.sandi, b.nama !== undefined ? b.nama : u.nama,
+              b.peran || u.peran, (b.peran || u.peran) === 'ketua-regu' ? (b.regu !== undefined ? b.regu : u.regu) : '',
+              b.aktif === undefined ? u.aktif : (b.aktif ? 1 : 0), id).run();
+      return j({ ok: true });
+    }
+    if (path.startsWith('/api/users/') && request.method === 'DELETE') {
+      const id = decodeURIComponent(path.split('/')[3]);
+      if (id === 'u_admin') return j({ ok: false, error: 'akun admin utama tidak dapat dihapus' }, 400);
+      await DB.prepare('DELETE FROM users WHERE id=?').bind(id).run();
+      return j({ ok: true });
     }
 
     /* ---------- reset (demo) ---------- */

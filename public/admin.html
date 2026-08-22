@@ -43,7 +43,10 @@ if (!SESI || SESI.peran !== 'admin') { document.getElementById('gate').style.dis
 </script>
 <header>
   <h1>🛂 Kelola Jamaah <small style="font-size:10.5px;color:#5A6B62">IPHI TAMBAKROMO</small></h1>
-  <span style="margin-left:auto"><a href="index.html">← Dashboard Ketua Regu</a></span>
+  <span style="margin-left:auto;display:flex;gap:6px">
+    <button class="b2" id="tabJamaahBtn" onclick="tabAdmin('jamaah')">🛂 Jamaah</button>
+    <button class="b2" id="tabUserBtn" onclick="tabAdmin('user')">👥 Pengguna</button>
+    <a href="index.html" style="align-self:center">← Dashboard</a></span>
 </header>
 
 <div class="panduan">
@@ -53,7 +56,19 @@ if (!SESI || SESI.peran !== 'admin') { document.getElementById('gate').style.dis
   ③ <b>Jamaah</b> (kartu digital) — cukup menekan <i>"Saya di sini"</i> saat diminta, atau <i>SOS</i> bila terpisah. Jamaah lansia ber-gelang ⌚ tidak perlu melakukan apa pun.
 </div>
 
-<div class="kotak">
+<div class="kotak" id="sekPengguna" style="display:none">
+  <h3 style="font-size:12.5px;color:var(--hijau);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px">👥 Manajemen Pengguna</h3>
+  <div class="baris-tombol">
+    <button class="b1" onclick="bukaUser()">＋ Tambah Pengguna</button>
+    <button class="b-abu" onclick="muatUsers()">🔄 Segarkan</button>
+  </div>
+  <div style="overflow:auto"><table id="tabelUser">
+    <thead><tr><th>Pengguna</th><th>Peran</th><th>Regu</th><th>Status</th><th>Aksi</th></tr></thead><tbody></tbody>
+  </table></div>
+  <div class="hasil" id="userHasil"></div>
+</div>
+
+<div class="kotak" id="sekJamaah">
   <div class="baris-tombol">
     <button class="b1" onclick="bukaTambah()">＋ Tambah Jamaah</button>
     <button class="b2" onclick="bukaImpor()">📋 Impor Tempel dari Excel</button>
@@ -204,6 +219,83 @@ async function jalankanImpor(){
   muat();
 }
 muat(); setInterval(muat, 5000);
+</script>
+<dialog id="dlgUser">
+  <h3 id="uJudul" style="color:var(--hijau)">Tambah Pengguna</h3>
+  <label>Nama Pengguna *</label><input id="uUser" placeholder="mis. karu6 / bendahara">
+  <label>Nama Lengkap / Jabatan</label><input id="uNama" placeholder="mis. Ketua Regu 6 - Bpk. Sulaiman">
+  <label>Peran *</label>
+  <select id="uPeran">
+    <option value="ketua-regu">🚩 Ketua Regu (KaRu)</option>
+    <option value="ketrom">🧭 Ketua Rombongan (KaRom)</option>
+    <option value="admin">🛂 Admin</option>
+  </select>
+  <div id="uWrapRegu"><label>Regu yang diawasi (untuk KaRu) *</label><input id="uRegu" placeholder="mis. Regu 6 - Wisata Iman"></div>
+  <label>Kata Sandi *</label><input id="uSandi" placeholder="minimal 4 karakter">
+  <div class="baris-tombol" style="justify-content:flex-end;margin-top:14px">
+    <button class="b-abu" onclick="dlgUser.close()">Batal</button>
+    <button class="b1" onclick="simpanUser()">Simpan</button>
+  </div>
+</dialog>
+<script>
+let USERS = []; let editUserId = null;
+const dlgUser = document.getElementById('dlgUser');
+function tabAdmin(t){
+  document.getElementById('sekPengguna').style.display = t==='user' ? '' : 'none';
+  document.getElementById('sekJamaah').style.display   = t==='user' ? 'none' : '';
+  if (t==='user') muatUsers();
+}
+async function muatUsers(){
+  const d = await (await fetch('/api/users')).json();
+  USERS = d.users || [];
+  const peranLbl = { 'ketua-regu':'🚩 KaRu', 'ketrom':'🧭 KaRom', 'admin':'🛂 Admin' };
+  document.querySelector('#tabelUser tbody').innerHTML = USERS.map(u=>`
+    <tr>
+      <td><b>${u.username}</b><br><small>${u.nama||'—'}</small></td>
+      <td>${peranLbl[u.peran]||u.peran}</td>
+      <td>${u.regu||'—'}</td>
+      <td>${u.aktif?'<span class="chip c-hp">aktif</span>':'<span class="chip c-ble">nonaktif</span>'}</td>
+      <td style="white-space:nowrap">
+        <a href="#" onclick="bukaEditUser('${u.id}');return false" title="Ubah">✏️</a>
+        <a href="#" onclick="hapusUser('${u.id}','${u.username}');return false" title="Hapus">🗑️</a>
+      </td>
+    </tr>`).join('');
+}
+function bukaUser(){
+  editUserId=null; document.getElementById('uJudul').textContent='Tambah Pengguna';
+  ['uUser','uNama','uRegu','uSandi'].forEach(i=>document.getElementById(i).value='');
+  document.getElementById('uPeran').value='ketua-regu'; document.getElementById('uWrapRegu').style.display='';
+  dlgUser.showModal();
+}
+function bukaEditUser(id){
+  const u=USERS.find(x=>x.id===id); if(!u)return;
+  editUserId=id; document.getElementById('uJudul').textContent='Ubah: '+u.username;
+  document.getElementById('uUser').value=u.username; document.getElementById('uNama').value=u.nama||'';
+  document.getElementById('uPeran').value=u.peran; document.getElementById('uRegu').value=u.regu||'';
+  document.getElementById('uSandi').value=''; /* kosong = sandi tidak berubah */
+  document.getElementById('uWrapRegu').style.display=u.peran==='ketua-regu'?'':'none';
+  dlgUser.showModal();
+}
+document.getElementById('uPeran').onchange=e=>document.getElementById('uWrapRegu').style.display=e.target.value==='ketua-regu'?'':'none';
+async function simpanUser(){
+  const b={ username:document.getElementById('uUser').value.trim(), nama:document.getElementById('uNama').value.trim(),
+    peran:document.getElementById('uPeran').value, regu:document.getElementById('uRegu').value.trim(),
+    sandi:document.getElementById('uSandi').value };
+  if(!b.username){alert('Username wajib');return;}
+  if(!editUserId && !b.sandi){alert('Kata sandi wajib untuk pengguna baru');return;}
+  const r = editUserId
+    ? await fetch('/api/users/'+editUserId,{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(b)})
+    : await fetch('/api/users',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)});
+  const d=await r.json();
+  document.getElementById('userHasil').textContent = d.ok ? (editUserId?'✅ Perubahan disimpan':'✅ Pengguna ditambahkan') : '❌ '+(d.error||'gagal');
+  dlgUser.close(); muatUsers();
+}
+async function hapusUser(id,uname){
+  if(!confirm('Hapus pengguna '+uname+'?'))return;
+  const r=await fetch('/api/users/'+id,{method:'DELETE'}); const d=await r.json();
+  document.getElementById('userHasil').textContent = d.ok ? '🗑️ '+uname+' dihapus' : '❌ '+d.error;
+  muatUsers();
+}
 </script>
 </body>
 </html>

@@ -85,18 +85,12 @@ label{font-size:11.5px;font-weight:700;color:var(--abu)}
 
 <div id="loginOv" style="display:none"><div class="box">
   <h2>🕌 IPHI TAMBAKROMO</h2>
-  <div class="sub">Masuk sesuai peran Anda — Ketua Rombongan melihat seluruh regu; Ketua Regu hanya regunya; Admin IPHI akses penuh.</div>
-  <label>Pilih Peran</label>
-  <div class="peranbtn">
-    <button id="pb-ketrom" onclick="pilihPeran('ketrom')">🧭 Ketua<br>Rombongan</button>
-    <button id="pb-ketua-regu" onclick="pilihPeran('ketua-regu')">🚩 Ketua<br>Regu</button>
-    <button id="pb-admin" onclick="pilihPeran('admin')">🛂 Admin<br>IPHI</button>
-  </div>
-  <div id="wrapRegu" style="display:none"><label>Regu Anda</label><select id="loginRegu"></select></div>
-  <label>Kode Akses</label><input id="loginKode" placeholder="••••••••" onkeydown="if(event.key==='Enter')doLogin()">
+  <div class="sub">Masuk dengan nama pengguna Anda — KaRom melihat seluruh regu, KaRu hanya regunya, Admin akses penuh + manajemen pengguna.</div>
+  <label>Nama Pengguna</label><input id="loginUser" placeholder="admin / karom / karu1 … karu5" onkeydown="if(event.key==='Enter')document.getElementById('loginKode').focus()">
+  <label>Kata Sandi</label><input id="loginKode" type="password" placeholder="••••••" onkeydown="if(event.key==='Enter')doLogin()">
   <div id="loginErr"></div>
   <button class="b1" style="width:100%;margin-top:10px" onclick="doLogin()">Masuk</button>
-  <div style="font-size:9.5px;color:var(--abu);margin-top:10px;text-align:center">Demo: IPHI-ADMIN · IPHI-KETROM · IPHI-REGU (bisa diganti via wrangler vars)</div>
+  <div style="font-size:9.5px;color:var(--abu);margin-top:10px;text-align:center">Akun awal: <b>admin</b>/123 · <b>karom</b>/123 · <b>karu1–karu5</b>/123456 — dapat diubah Admin di menu 👥 Pengguna</div>
 </div></div>
 <div class="utama">
   <div style="position:relative" class="peta-wrap"><div id="peta"></div>
