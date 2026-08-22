@@ -223,14 +223,19 @@ function bukaSosTindak() {
   if (!list.length) { el.innerHTML = '<div style="font-size:12px;color:var(--abu);padding:8px">Tidak ada SOS aktif.</div>'; }
   else el.innerHTML = list.map(k => {
     const wa = waDigits(k.hp);
-    const maps = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(k.nama)}`;  // fallback
+    // posisi tepat bila ada; fallback ke 0,0 bila tidak ada
+    const mapsUrl = (Number.isFinite(k.lat) && Number.isFinite(k.lng))
+      ? `https://www.google.com/maps/search/?api=1&query=${k.lat},${k.lng}`
+      : '';
+    const mapsLink = mapsUrl ? `<a class="abtn abtn-kartu" href="${mapsUrl}" target="_blank" rel="noopener">🗺️ Peta</a>` : '';
     return `<div style="border:1px solid var(--garis);border-left:5px solid var(--merah);border-radius:11px;padding:10px;background:#fff">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
         <b style="font-size:13px">🆘 ${esc(k.nama)}</b>
         <small style="color:var(--abu);font-size:10.5px">${new Date(k.waktu).toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta'})}</small>
       </div>
-      <small style="color:var(--abu);display:block;margin:3px 0 6px">${esc(k.regu||'—')}${k.zona?' · '+esc(k.zona):''}</small>
+      <small style="color:var(--abu);display:block;margin:3px 0 6px">${esc(k.regu||'—')}${k.zona?' · '+esc(k.zona):''}<br>${(Number.isFinite(k.lat)&&Number.isFinite(k.lng))?`<b style="color:var(--merah)">📍 ${k.lat.toFixed(6)}, ${k.lng.toFixed(6)}</b>${k.sumber?' · via '+esc(k.sumber):''}`:''}</small>
       <div style="display:flex;gap:6px;flex-wrap:wrap">
+        ${mapsLink}
         ${wa?`<a class="abtn abtn-kartu" href="https://wa.me/${wa}?text=${encodeURIComponent('Assalamualaikum, kami dari ketua regu melihat SOS dari Anda. Di mana posisi Anda?')}" target="_blank" rel="noopener">💬 WA</a>`:''}
         <button class="abtn abtn-edit" onclick="sosSelesai('${k.id}','${esc(k.nama).replace(/'/g,"\\'")}')">✅ Tandai Selesai</button>
       </div>

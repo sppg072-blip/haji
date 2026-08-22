@@ -425,8 +425,9 @@ export default {
       };
       const _jam = id => { const k = kej.find(x => x.id === id); return k ? k.waktu : null; };
       const sosList = statSos.map(k => {
-        const m = ms.find(x => x.id === k.jamaah_id);
-        return { id: k.id, jamaah_id: k.jamaah_id, nama: m ? m.nama : (k.nama || ''), hp: m ? m.hp : '', regu: m ? m.regu : '', waktu: k.waktu, zona: k.zona || '', keterangan: k.keterangan || '' };
+        const m = state.find(x => x.id === k.jamaah_id);   // state punya .posisi (lat/lng)
+        const p = m && m.posisi;
+        return { id: k.id, jamaah_id: k.jamaah_id, nama: m ? m.nama : (k.nama || ''), hp: m ? m.hp : '', regu: m ? m.regu : '', waktu: k.waktu, zona: k.zona || '', keterangan: k.keterangan || '', lat: p ? p.lat : null, lng: p ? p.lng : null, sumber: p ? p.sumber : '' };
       });
       const tahapan = (await DB.prepare('SELECT * FROM tahap ORDER BY urutan').all()).results || [];
       const latihanTot = {};
