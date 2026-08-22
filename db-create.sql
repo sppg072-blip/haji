@@ -63,7 +63,8 @@ CREATE TABLE IF NOT EXISTS kejadian (
   mode TEXT NOT NULL,
   jamaah_id TEXT,
   tipe TEXT,                                -- masuk_zona | keluar_zona | checkin | sos | ble_terlihat | tahap
-  zona TEXT, keterangan TEXT, waktu TEXT NOT NULL
+  zona TEXT, keterangan TEXT, waktu TEXT NOT NULL,
+  ditangani INTEGER DEFAULT 0               -- tanda tindak lanjut (utk SOS)
 );
 
 CREATE TABLE IF NOT EXISTS tahap (

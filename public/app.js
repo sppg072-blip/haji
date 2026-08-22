@@ -213,7 +213,35 @@ function renderJarak() {
 function renderStat() {
   if (!state) return;
   const s = state.stat, el = document.getElementById('stat');
-  el.innerHTML = `<span>${s.total} jamaah</span><span>${s.diZonaBenar} di zona</span><span>${s.ble} BLE</span>` + (s.sosAktif ? `<span class="sos-on">🆘 ${s.sosAktif} SOS AKTIF</span>` : '');
+  el.innerHTML = `<span>${s.total} jamaah</span><span>${s.diZonaBenar} di zona</span><span>${s.ble} BLE</span>` + (s.sosAktif ? `<span class="sos-on" style="cursor:pointer" title="Klik untuk tindak lanjut" onclick="bukaSosTindak()">🆘 ${s.sosAktif} SOS AKTIF</span>` : '');
+}
+
+/* ---------- SOS AKTIF: tindak lanjut ---------- */
+function bukaSosTindak() {
+  const list = (state && state.sosList) || [];
+  const el = document.getElementById('sosList');
+  if (!list.length) { el.innerHTML = '<div style="font-size:12px;color:var(--abu);padding:8px">Tidak ada SOS aktif.</div>'; }
+  else el.innerHTML = list.map(k => {
+    const wa = waDigits(k.hp);
+    const maps = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(k.nama)}`;  // fallback
+    return `<div style="border:1px solid var(--garis);border-left:5px solid var(--merah);border-radius:11px;padding:10px;background:#fff">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+        <b style="font-size:13px">🆘 ${esc(k.nama)}</b>
+        <small style="color:var(--abu);font-size:10.5px">${new Date(k.waktu).toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta'})}</small>
+      </div>
+      <small style="color:var(--abu);display:block;margin:3px 0 6px">${esc(k.regu||'—')}${k.zona?' · '+esc(k.zona):''}</small>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        ${wa?`<a class="abtn abtn-kartu" href="https://wa.me/${wa}?text=${encodeURIComponent('Assalamualaikum, kami dari ketua regu melihat SOS dari Anda. Di mana posisi Anda?')}" target="_blank" rel="noopener">💬 WA</a>`:''}
+        <button class="abtn abtn-edit" onclick="sosSelesai('${k.id}','${esc(k.nama).replace(/'/g,"\\'")}')">✅ Tandai Selesai</button>
+      </div>
+    </div>`;
+  }).join('');
+  document.getElementById('dlgSos').showModal();
+}
+async function sosSelesai(id, nama) {
+  if (!confirm('Tandai SOS '+nama+' sebagai sudah ditangani?')) return;
+  const r = await api('/api/sos/selesai', { method:'POST', body: JSON.stringify({ id }) });
+  if (r.ok) { toast('✅ SOS '+nama+' ditangani'); polling(); } else toast('Gagal: '+(r.error||''), true);
 }
 const zonaKelas = t => t === 'di luar zona' ? 'kz-luar' :
   t && t.startsWith('Masjidil') ? 'kz-haram' :

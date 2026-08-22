@@ -15,7 +15,11 @@ button{border:none;border-radius:10px;padding:11px 16px;font-size:13px;font-weig
 .hal{display:grid;grid-template-columns:repeat(2,100mm);gap:3mm;justify-content:center}
 .kkartu{width:100mm;height:138mm;border:1px dashed #9DB4A8;border-radius:4mm;padding:5mm;display:flex;flex-direction:column;overflow:hidden;background:#fff}
 .kepala{display:flex;justify-content:space-between;align-items:center;border-bottom:0.6mm solid var(--hijau);padding-bottom:2mm;margin-bottom:3mm}
-.brand{font-size:4mm;letter-spacing:0.8mm;font-weight:900;color:var(--hijau)}
+.brand{display:flex;align-items:center;gap:2mm}
+.brand .flag{width:11mm;height:7mm;border:0.3mm solid #C9DAD0;border-radius:0.8mm;overflow:hidden;flex-shrink:0;background:linear-gradient(to bottom,var(--merah) 0 50%,#fff 50% 100%)}
+.brand .brand-teks{display:flex;flex-direction:column;line-height:1.15}
+.brand .nama-negara{font-size:3.6mm;letter-spacing:0.6mm;font-weight:900;color:#1F2A25}
+.brand .sub-negara{font-size:2.4mm;color:#4A5B52}
 .peran{background:var(--hijau);color:#fff;font-size:3mm;font-weight:800;border-radius:1.2mm;padding:0.8mm 2.4mm}
 .badan{display:flex;gap:4mm;align-items:center}
 .foto{width:30mm;height:38mm;border-radius:2mm;object-fit:cover;background:#E8F1EC;display:flex;align-items:center;justify-content:center;font-weight:900;color:var(--hijau);font-size:10mm;border:0.5mm solid #C9DAD0;flex-shrink:0}
@@ -59,7 +63,16 @@ if (!SESI || (SESI.peran!=='admin' && SESI.peran!=='ketrom')){
     const host = location.origin;
     document.getElementById('hal').innerHTML = d.jamaah.map(m=>`
       <div class="kkartu">
-        <div class="kepala"><div><div class="brand">IPHI TAMBAKROMO</div><div style="font-size:2.7mm;color:#4A5B52">Kec. Tambakromo · Kab. Pati · Jawa Tengah · Indonesia</div></div><span class="peran">${m.punya_hp?'📱 BER-HP':'⌚ GELANG BLE'}</span></div>
+        <div class="kepala">
+          <div class="brand">
+            <div class="flag"></div>
+            <div class="brand-teks">
+              <div class="nama-negara">REPUBLIK INDONESIA</div>
+              <div class="sub-negara">Kec. Tambakromo · Kab. Pati · Jawa Tengah</div>
+            </div>
+          </div>
+          <span class="peran">${m.punya_hp?'📱 BER-HP':'⌚ GELANG BLE'}</span>
+        </div>
         <div class="badan">
           ${m.foto?`<img class="foto" src="${esc(m.foto)}">`:`<div class="foto">${esc(m.nama.replace(/^(H\.|Hj\.)\s*/,'').split(' ').slice(0,2).map(x=>x[0]).join(''))}</div>`}
           <div class="tengah">

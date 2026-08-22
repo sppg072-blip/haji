@@ -116,6 +116,10 @@ async function migrasi(DB) {
   if (!(await kolomAda(DB, 'users', 'wa'))) {
     try { await DB.prepare('ALTER TABLE users ADD COLUMN wa TEXT').run(); } catch (e) {}
   }
+  // kejadian.ditangani (penanda tindak lanjut SOS)
+  if (!(await kolomAda(DB, 'kejadian', 'ditangani'))) {
+    try { await DB.prepare('ALTER TABLE kejadian ADD COLUMN ditangani INTEGER DEFAULT 0').run(); } catch (e) {}
+  }
   // posisi & kejadian: sesi_id, mode
   for (const t of ['posisi', 'kejadian']) {
     if (!(await kolomAda(DB, t, 'sesi_id'))) { try { await DB.prepare(`ALTER TABLE ${t} ADD COLUMN sesi_id TEXT`).run(); } catch (e) {} }
@@ -149,7 +153,7 @@ async function skema(DB) {
   await DB.prepare(`CREATE TABLE IF NOT EXISTS sesi (id TEXT PRIMARY KEY, nama TEXT NOT NULL, mode TEXT NOT NULL, regu TEXT DEFAULT '', waktu TEXT NOT NULL)`).run();
   await DB.prepare(`CREATE TABLE IF NOT EXISTS zona (id TEXT NOT NULL, sesi_id TEXT NOT NULL, mode TEXT NOT NULL, nama TEXT NOT NULL, lat REAL, lng REAL, radius INTEGER, warna TEXT, PRIMARY KEY (sesi_id, id))`).run();
   await DB.prepare(`CREATE TABLE IF NOT EXISTS posisi (id INTEGER PRIMARY KEY AUTOINCREMENT, sesi_id TEXT NOT NULL, mode TEXT NOT NULL, jamaah_id TEXT NOT NULL, lat REAL, lng REAL, akurasi INTEGER, sumber TEXT, waktu TEXT NOT NULL)`).run();
-  await DB.prepare(`CREATE TABLE IF NOT EXISTS kejadian (id INTEGER PRIMARY KEY AUTOINCREMENT, sesi_id TEXT NOT NULL, mode TEXT NOT NULL, jamaah_id TEXT, tipe TEXT, zona TEXT, keterangan TEXT, waktu TEXT NOT NULL)`).run();
+  await DB.prepare(`CREATE TABLE IF NOT EXISTS kejadian (id INTEGER PRIMARY KEY AUTOINCREMENT, sesi_id TEXT NOT NULL, mode TEXT NOT NULL, jamaah_id TEXT, tipe TEXT, zona TEXT, keterangan TEXT, waktu TEXT NOT NULL, ditangani INTEGER DEFAULT 0)`).run();
   await DB.prepare(`CREATE TABLE IF NOT EXISTS tahap (urutan INTEGER PRIMARY KEY, nama TEXT NOT NULL, zona_id TEXT NOT NULL)`).run();
   await DB.prepare(`CREATE TABLE IF NOT EXISTS latihan (id INTEGER PRIMARY KEY AUTOINCREMENT, sesi_id TEXT, mode TEXT DEFAULT 'latihan', jamaah_id TEXT, nama TEXT, ritual INTEGER, target_m INTEGER, jarak_m REAL, durasi_s INTEGER, selesai INTEGER DEFAULT 0, waktu TEXT NOT NULL)`).run();
   await DB.prepare(`CREATE TABLE IF NOT EXISTS token (token TEXT PRIMARY KEY, user_id TEXT NOT NULL, waktu TEXT NOT NULL, expires TEXT NOT NULL)`).run();
@@ -412,17 +416,23 @@ export default {
       const zonaJarak = [];
       for (let i = 0; i < zs.length; i++) for (let qi = i + 1; qi < zs.length; qi++)
         zonaJarak.push({ a: zs[i].nama, b: zs[qi].nama, km: +(jarakM(zs[i].lat, zs[i].lng, zs[qi].lat, zs[qi].lng) / 1000).toFixed(2) });
+      const statSos = kej.filter(k => k.tipe === 'sos' && !k.ditangani);   // SOS masih aktif (belum ditangani)
       const stat = {
         total: ms.length,
         diZonaBenar: state.filter(s => s.posisi && s.zona !== 'di luar zona').length,
         ble: ms.filter(m => !m.punya_hp).length,
-        sosAktif: kej.filter(k => k.tipe === 'sos' && Date.now() - new Date(k.waktu) < 15 * 60000).length,
+        sosAktif: statSos.length,
       };
+      const _jam = id => { const k = kej.find(x => x.id === id); return k ? k.waktu : null; };
+      const sosList = statSos.map(k => {
+        const m = ms.find(x => x.id === k.jamaah_id);
+        return { id: k.id, jamaah_id: k.jamaah_id, nama: m ? m.nama : (k.nama || ''), hp: m ? m.hp : '', regu: m ? m.regu : '', waktu: k.waktu, zona: k.zona || '', keterangan: k.keterangan || '' };
+      });
       const tahapan = (await DB.prepare('SELECT * FROM tahap ORDER BY urutan').all()).results || [];
       const latihanTot = {};
       (await DB.prepare('SELECT jamaah_id, SUM(jarak_m) tot, COUNT(*) sesi FROM latihan WHERE sesi_id=? GROUP BY jamaah_id').bind(sesiId).all()).results
         .forEach(r => { latihanTot[r.jamaah_id] = { meter: Math.round(r.tot || 0), sesi: r.sesi }; });
-      return j({ ok: true, mode, sesiId, jamaah: state, zona: zs, kejadian: kej, stat, zonaJarak, tahapan, latihanTot, anda: { peran: USER.peran, regu: USER.regu || '', nama: USER.nama || USER.username } });
+      return j({ ok: true, mode, sesiId, jamaah: state, zona: zs, kejadian: kej, stat, sosList, zonaJarak, tahapan, latihanTot, anda: { peran: USER.peran, regu: USER.regu || '', nama: USER.nama || USER.username } });
     }
 
     /* ---------- Sesi latihan (list + buat) ---------- */
@@ -552,6 +562,14 @@ export default {
       const jm = await DB.prepare('SELECT nama, regu, hp FROM jamaah WHERE id=?').bind(b.jamaahId).first();
       const waK = await waKetuaRegu(DB, jm ? jm.regu : '');
       return j({ ok: true, ...r, jamaah: jm ? jm.nama : '', regu: jm ? jm.regu : '', hpJamaah: jm ? jm.hp : '', waKetua: waK ? waK.wa : '', waKetuaNama: waK ? waK.nama : '' });
+    }
+    if (path === '/api/sos/selesai' && method === 'POST') {
+      const b = await request.json().catch(() => ({}));
+      if (!b.id) return j({ ok: false, error: 'id kejadian wajib' }, 400);
+      const k = await DB.prepare('SELECT * FROM kejadian WHERE id=? AND tipe=?').bind(b.id, 'sos').first();
+      if (!k) return j({ ok: false, error: 'kejadian tidak ditemukan' }, 404);
+      await DB.prepare('UPDATE kejadian SET ditangani=1 WHERE id=?').bind(b.id).run();
+      return j({ ok: true });
     }
 
     /* ---------- JAMAAH (tambah/ubah/hapus/impor) ---------- */

@@ -308,6 +308,15 @@ tr:hover td{background:#F6FAF7}
   <div class="hasil" id="llHasil"></div>
 </dialog>
 
+<dialog id="dlgSos">
+  <h3 style="color:var(--hijau);margin-bottom:6px">🆘 SOS AKTIF — tindak lanjut</h3>
+  <p style="font-size:11.5px;color:var(--abu);margin-bottom:10px">Daftar SOS yang belum ditangani. Buka tautan WA untuk menghubungi jamaah, lalu tandai "Selesai" bila sudah ditangani.</p>
+  <div id="sosList" style="display:flex;flex-direction:column;gap:10px;max-height:340px;overflow:auto"></div>
+  <div class="baris-tombol" style="justify-content:flex-end;margin-top:10px">
+    <button class="btn b-abu" onclick="document.getElementById('dlgSos').close()">Tutup</button>
+  </div>
+</dialog>
+
 <dialog id="dlgKal">
   <h3 style="color:var(--hijau);margin-bottom:8px">🎯 Kalibrasi Titik Kunci</h3>
   <label>Titik kunci</label><select id="kalZona"></select>
