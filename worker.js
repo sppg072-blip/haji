@@ -128,7 +128,7 @@ async function migrasi(DB) {
   }
   // sesi.lokasi (makkah | indonesia) — dukung tracking di kedua lokasi
   if (!(await kolomAda(DB, 'sesi', 'lokasi'))) {
-    try { await DB.prepare('ALTER TABLE sesi ADD COLUMN lokasi TEXT DEFAULT ?').bind('makkah').run(); } catch (e) {}
+    try { await DB.prepare("ALTER TABLE sesi ADD COLUMN lokasi TEXT DEFAULT 'makkah'").run(); } catch (e) {}
   }
   // posisi & kejadian: sesi_id, mode
   for (const t of ['posisi', 'kejadian']) {

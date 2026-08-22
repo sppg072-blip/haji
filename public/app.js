@@ -20,12 +20,16 @@ async function api(path, opts = {}) {
   const h = { 'content-type': 'application/json', ...(opts.headers || {}) };
   if (S.tok) h['authorization'] = 'Bearer ' + S.tok;
   const r = await fetch(path, { ...opts, headers: h });
-  let d; try { d = await r.json(); } catch(e){ d = { ok:false, error:'Gagal memproses permintaan (respons tidak valid / koneksi bermasalah)' }; }
+  let body = ''; try { body = await r.text(); } catch(e){}
+  let d; try { d = JSON.parse(body); } catch(e){
+    // respons bukan JSON (mis. error 500/HTML) — tampilkan status + potongan isi
+    const snip = (body||'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim().slice(0,120);
+    d = { ok:false, error:'Server error ('+r.status+')' + (snip ? ': '+snip : '') };
+  }
   if (r.status === 401 || (d && d.ok === false && d.error === 'tidak terautentikasi')) {
     toast('Sesi berakhir / login ulang diperlukan', true); keluar(true); throw new Error('unauthorized');
   }
-  // pastikan error server tampil apa adanya
-  if (!d.ok && !d.error) d.error = 'Gagal memproses permintaan';
+  if (d && d.ok === false && !d.error) d.error = 'Gagal memproses permintaan';
   return d;
 }
 
