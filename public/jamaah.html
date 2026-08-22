@@ -35,6 +35,9 @@ button{border:none;border-radius:12px;padding:15px;font-size:15px;font-weight:80
   .kartu{box-shadow:none;border:0.4mm solid #0B5D3B;width:86mm}
   @page{size:86mm 96mm;margin:2mm}
 }
+
+dialog#dlgLat label{font-size:11px;font-weight:700;color:#5A6B62;display:block;margin-top:8px}
+dialog#dlgLat select,dialog#dlgLat input{width:100%;padding:10px;border:1px solid #D8E2DC;border-radius:9px;font-size:13px;margin-top:3px}
 </style>
 </head>
 <body>
@@ -50,11 +53,22 @@ button{border:none;border-radius:12px;padding:15px;font-size:15px;font-weight:80
     <div class="info" id="info"></div>
     <div class="aksi">
       <button class="bsaya" onclick="sayaDiSini()"><i class="fas fa-location-dot"></i> Saya di sini (check-in)</button>
+      <button class="bwa" style="background:#0E7490;color:#fff" onclick="bukaLatihan()">🥾 Latihan Jalan Mandiri</button>
       <button class="bsos" onclick="sos()"><i class="fas fa-triangle-exclamation"></i> SOS — AKU TERPISAH!</button>
       <button class="bsaya" style="background:#0B5D3B" onclick="kirimPosisiWA()"><i class="fab fa-whatsapp"></i> Kirim Posisi Saya Sekarang via WA</button>
       <button class="bwa" onclick="window.print()"><i class="fas fa-print"></i> 🖨️ Cetak Kartu Ini</button>
     </div>
     <div class="hasil" id="hasil"></div>
+    <div id="latihanBox" style="display:none;background:#F0F7F4;border:1px solid #B7D8C9;border-radius:12px;padding:12px;margin-top:10px">
+      <b style="font-size:12.5px;color:#0B5D3B">🥾 Latihan Berjalan</b>
+      <div id="ltProg" style="background:#D7E8E0;border-radius:999px;height:14px;margin:8px 0;overflow:hidden"><div id="ltBar" style="height:100%;width:0%;background:#12855A;transition:width .5s"></div></div>
+      <div id="ltInfo" style="font-size:11.5px;color:#33423B;line-height:1.6"></div>
+      <div style="display:flex;gap:8px;margin-top:8px">
+        <button class="bsaya" style="flex:1" onclick="stopLatihan(false)">⏸ Selesai</button>
+        <button class="bsos" style="flex:1;animation:none" onclick="stopLatihan(true)">🏁 Target Tercapai</button>
+      </div>
+    </div>
+    <div id="riwayatLatihan" style="margin-top:10px;font-size:11px;color:#4A5B52"></div>
   </div>
   <div class="kaki">Kartu Keselamatan Jamaah — <b>IPHI TAMBAKROMO</b>, Kec. Tambakromo, Kab. Pati, Jawa Tengah, Indonesia · Tracking Amanah Mengawal Barisan · Awasi Kendali Rombongan · Optimalisasi Manajemen Operasional · tunjukkan QR ini kepada ketua regu · data lokasi hanya dikirim saat tombol ditekan</div>
 </div>
@@ -103,6 +117,70 @@ function kirimPosisiWA(){
   });
 }
 init();
+</script>
+<dialog id="dlgLat" style="border:none;border-radius:16px;padding:20px;width:min(400px,92vw)">
+  <h3 style="color:#0B5D3B;margin-bottom:4px">🥾 Latihan Jalan Mandiri</h3>
+  <p style="font-size:11.5px;color:#4A5B52;line-height:1.6">Pilih target jarak — boleh jalan ke mana pun (muter lapangan pun sah). Progres berjalan dihitung dari GPS; capai targetnya agar jasmani siap jarak sungguhan.</p>
+  <label>Target</label><select id="ltTarget"></select>
+  <label>Atau meteran sendiri</label><input id="ltCustom" type="number" placeholder="mis. 3000 (meter)">
+  <div style="display:flex;gap:8px;margin-top:14px">
+    <button class="bwa" style="flex:1" onclick="dlgLat.close()">Batal</button>
+    <button class="bsaya" style="flex:1" onclick="mulaiLatihan()">Mulai!</button>
+  </div>
+</dialog>
+<script>
+let lt = { aktif:false, target:0, meter:0, t0:0, terakhir:null };
+async function bukaLatihan(){
+  const d = await (await fetch('/api/state')).json();
+  const sel = document.getElementById('ltTarget');
+  sel.innerHTML = '<option value="">— pilih —</option>' + (d.zonaJarak||[]).slice(0,12).map(z =>
+    `<option value="${Math.round(z.km*1000)}">${z.a} → ${z.b} (${z.km} km)</option>`).join('');
+  document.getElementById('riwayatLatihan').innerHTML = '';
+  dlgLat.showModal();
+}
+async function mulaiLatihan(){
+  const target = Number(document.getElementById('ltCustom').value) || Number(document.getElementById('ltTarget').value);
+  if (!target || target < 50) { alert('Pilih target terlebih dahulu (min. 50 m)'); return; }
+  dlgLat.close();
+  if (!navigator.geolocation) { alert('GPS tidak didukung'); return; }
+  lt = { aktif:true, target, meter:0, t0:Date.now(), terakhir:null };
+  document.getElementById('latihanBox').style.display='';
+  ltWatch = navigator.geolocation.watchPosition(p => {
+    if (!lt.aktif) return;
+    const c = p.coords;
+    if (lt.terakhir) {
+      const R=6371000,r=Math.PI/180,dLa=(c.latitude-lt.terakhir.lat)*r,dLo=(c.longitude-lt.terakhir.lng)*r;
+      const x=Math.sin(dLa/2)**2+Math.cos(lt.terakhir.lat*r)*Math.cos(c.latitude*r)*Math.sin(dLo/2)**2;
+      const d=R*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x));
+      const dt=(p.timestamp-lt.terakhir.ts)/1000;
+      if (d>=8 && dt>0 && (d/dt)<2.5) { lt.meter+=d; lt.terakhir={lat:c.latitude,lng:c.longitude,ts:p.timestamp}; }
+    } else lt.terakhir={lat:c.latitude,lng:c.longitude,ts:p.timestamp};
+    const pct=Math.min(100,Math.round(lt.meter/lt.target*100));
+    document.getElementById('ltBar').style.width=pct+'%';
+    document.getElementById('ltInfo').innerHTML=`Jalan: <b>${Math.round(lt.meter)} m</b> dari ${lt.target} m (${pct}%)<br>Target akan tercapai — terus berjalan ke arah mana pun`;
+  }, ()=>{}, {enableHighAccuracy:true,maximumAge:1000});
+}
+async function stopLatihan(selesaiInput){
+  if (!lt.aktif) return;
+  lt.aktif=false; if (window.ltWatch!=null) navigator.geolocation.clearWatch(ltWatch);
+  const selesai = lt.meter >= lt.target || selesaiInput;
+  const r = await fetch('/api/latihan',{method:'POST',headers:{'content-type':'application/json'},
+    body:JSON.stringify({jamaahId:id,targetM:lt.target,jarakM:Math.round(lt.meter),durasiS:Math.round((Date.now()-lt.t0)/1000),selesai})});
+  const d = await r.json();
+  document.getElementById('ltInfo').innerHTML = selesai
+    ? `🎉 <b>Target tercapai!</b> ${Math.round(lt.meter)} m / ${lt.target} m<br>Total seluruh latihan Anda: <b>${(d.totalMeter/1000).toFixed(2)} km</b> (${d.sesi} sesi)`
+    : `Tercatat ${Math.round(lt.meter)} m dari target ${lt.target} m. Total Anda: <b>${(d.totalMeter/1000).toFixed(2)} km</b> (${d.sesi} sesi)`;
+  document.getElementById('ltBar').style.width='100%';
+  muatRiwayat();
+}
+async function muatRiwayat(){
+  const d = await (await fetch('/api/latihan')).json();
+  const mine = (d.latihan||[]).filter(x=>x.jamaah_id===id).slice(0,5);
+  if (mine.length) document.getElementById('riwayatLatihan').innerHTML =
+    '<b style="color:#0B5D3B">Riwayat latihan Anda:</b><br>' + mine.map(x =>
+      `${new Date(x.waktu).toLocaleDateString('id-ID')} — ${x.jarak_m} m ${x.selesai?'✅':'·'} (target ${x.target_m} m)`).join('<br>');
+}
+muatRiwayat();
 </script>
 </body>
 </html>

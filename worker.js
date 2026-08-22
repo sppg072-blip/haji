@@ -25,7 +25,7 @@ function zonaTerdekat(zonas, lat, lng) {
   let terbaik = null;
   for (const z of zonas) {
     const d = jarakM(lat, lng, z.lat, z.lng);
-    if (d <= z.radius && (!terbaik || d < terbaik.jarak)) terbaik = { zona: z.nama, jarak: Math.round(d) };
+    if (d <= z.radius && (!terbaik || d < terbaik.jarak)) terbaik = { id: z.id, zona: z.nama, jarak: Math.round(d) };
   }
   return terbaik; // null = di luar semua zona
 }
@@ -49,6 +49,16 @@ async function catatPosisiKejadian(DB, jamaahId, lat, lng, sumber, akurasi) {
   if (zonaSekarang && zonaSekarang !== zonaSebelum) kejadian.push(['masuk_zona', zonaSekarang, `Masuk zona ${zonaSekarang}`]);
   else if (!zonaSekarang && zonaSebelum) kejadian.push(['keluar_zona', zonaSebelum, `Keluar dari zona ${zonaSebelum}`]);
   if (sumber === 'ble') kejadian.push(['ble_terlihat', zonaSekarang, `Gelang terdeteksi radar HP${zt ? ' — ' + zonaSekarang : ''}`]);
+  /* RANGKAIAN IBADAH: baru masuk zona tahap berikutnya -> maju */
+  if (zt && zonaSebelum !== zonaSekarang) {
+    const jm = await DB.prepare('SELECT tahap FROM jamaah WHERE id=?').bind(jamaahId).first();
+    const tahapSkrg = (jm && jm.tahap) || 1;
+    const lanjut = await DB.prepare('SELECT * FROM tahap WHERE urutan=?').bind(tahapSkrg + 1).first();
+    if (lanjut && lanjut.zona_id === zt.id) {
+      await DB.prepare('UPDATE jamaah SET tahap=? WHERE id=?').bind(tahapSkrg + 1, jamaahId).run();
+      kejadian.push(['tahap', zonaSekarang, `TAHAP ${lanjut.urutan}/7 TERCAPAI: ${lanjut.nama}`]);
+    }
+  }
   for (const k of kejadian) {
     await DB.prepare('INSERT INTO kejadian (jamaah_id, tipe, zona, keterangan, waktu) VALUES (?,?,?,?,?)')
       .bind(jamaahId, k[0], k[1], k[2], t).run();
@@ -88,6 +98,20 @@ export default {
     /* ---------- SEED (idempoten) ---------- */
     if (path === '/api/seed' && request.method === 'POST') {
       try { await DB.prepare('ALTER TABLE jamaah ADD COLUMN foto TEXT').run(); } catch (e) {} /* migrasi otomatis v1.1 */
+      try { await DB.prepare('ALTER TABLE jamaah ADD COLUMN tahap INTEGER DEFAULT 1').run(); } catch (e) {} /* v1.2: rangkaian ibadah */
+      await DB.prepare('CREATE TABLE IF NOT EXISTS tahap (urutan INTEGER PRIMARY KEY, nama TEXT NOT NULL, zona_id TEXT NOT NULL)').run();
+      await DB.prepare("CREATE TABLE IF NOT EXISTS latihan (id INTEGER PRIMARY KEY AUTOINCREMENT, jamaah_id TEXT NOT NULL, target_m INTEGER, jarak_m REAL, durasi_s INTEGER, selesai INTEGER DEFAULT 0, waktu TEXT NOT NULL)").run();
+      const tahapSeed = [
+        [1, 'Tiba di Makkah - masuk hotel (Tawaf Qudum)', 'z_hotel'],
+        [2, 'Umrah Tamattu (Tawaf, Sai, Tahallul)', 'z_haram'],
+        [3, 'Hari Tarwiyah - berangkat & mabit di Mina', 'z_mina'],
+        [4, 'WUKUF DI ARAFAH (puncak haji)', 'z_arafah'],
+        [5, 'Mabit di Muzdalifah & meliki jumrah', 'z_muzd'],
+        [6, 'Jumrah Aqabah, Tahallul & Hari Tasyriq', 'z_mina'],
+        [7, "Tawaf Ifadah + Sai, Tawaf Wada' - pulang", 'z_haram'],
+      ];
+      const tahapAda = await DB.prepare('SELECT COUNT(*) c FROM tahap').first();
+      if (!tahapAda || !tahapAda.c) for (const t of tahapSeed) await DB.prepare('INSERT INTO tahap VALUES (?,?,?)').bind(...t).run();
       const ada = await DB.prepare('SELECT COUNT(*) c FROM jamaah').first();
       if (ada && ada.c > 0) return j({ ok: true, pesan: 'data sudah ada', jumlah: ada.c });
       const zonaSeed = [
@@ -139,7 +163,7 @@ export default {
         return {
           ...m, punya_hp: !!m.punya_hp,
           posisi: p ? { lat: p.lat, lng: p.lng, sumber: p.sumber, waktu: p.waktu } : null,
-          zona: zonaLabel,
+          zona: zonaLabel, tahap: m.tahap || 1,
         };
       });
       /* matriks jarak antar titik kunci (km) */
@@ -152,7 +176,11 @@ export default {
         ble: ms.filter(m => !m.punya_hp).length,
         sosAktif: kej.filter(k => k.tipe === 'sos' && Date.now() - new Date(k.waktu) < 15 * 60000).length,
       };
-      return j({ jamaah: state, zona: zs, kejadian: kej, stat, zonaJarak });
+      const tahapan = (await DB.prepare('SELECT * FROM tahap ORDER BY urutan').all()).results || [];
+      const latihanTot = {};
+      (await DB.prepare('SELECT jamaah_id, SUM(jarak_m) tot, COUNT(*) sesi FROM latihan GROUP BY jamaah_id').all()).results
+        .forEach(r => { latihanTot[r.jamaah_id] = { meter: Math.round(r.tot || 0), sesi: r.sesi }; });
+      return j({ jamaah: state, zona: zs, kejadian: kej, stat, zonaJarak, tahapan, latihanTot });
     }
 
     /* ---------- FASE 2: ping lokasi dari aplikasi jamaah ---------- */
@@ -281,6 +309,21 @@ export default {
         return j({ ok: true, mode: 'makkah' });
       }
       return j({ ok: false, error: 'mode tidak dikenal' }, 400);
+    }
+
+    /* ---------- LATIHAN JALAN MANDIRI ---------- */
+    if (path === '/api/latihan' && request.method === 'POST') {
+      const b = await request.json();
+      if (!b || !b.jamaahId) return j({ ok: false }, 400);
+      await DB.prepare('CREATE TABLE IF NOT EXISTS latihan (id INTEGER PRIMARY KEY AUTOINCREMENT, jamaah_id TEXT NOT NULL, target_m INTEGER, jarak_m REAL, durasi_s INTEGER, selesai INTEGER DEFAULT 0, waktu TEXT NOT NULL)').run();
+      await DB.prepare('INSERT INTO latihan (jamaah_id, target_m, jarak_m, durasi_s, selesai, waktu) VALUES (?,?,?,?,?,?)')
+        .bind(b.jamaahId, Math.round(b.targetM || 0), Math.round(b.jarakM || 0), Math.round(b.durasiS || 0), b.selesai ? 1 : 0, nowISO()).run();
+      const tot = await DB.prepare('SELECT SUM(jarak_m) tot, COUNT(*) sesi FROM latihan WHERE jamaah_id=?').bind(b.jamaahId).first();
+      return j({ ok: true, totalMeter: Math.round(tot.tot || 0), sesi: tot.sesi });
+    }
+    if (path === '/api/latihan' && request.method === 'GET') {
+      const { results } = await DB.prepare('SELECT l.*, j.nama FROM latihan l LEFT JOIN jamaah j ON j.id=l.jamaah_id ORDER BY l.id DESC LIMIT 100').all();
+      return j({ latihan: results || [] });
     }
 
     /* ---------- KALIBRASI TITIK KUNCI: pindahkan zona ke koordinat nyata ---------- */

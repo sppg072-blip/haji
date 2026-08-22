@@ -52,7 +52,7 @@ function init() {
 async function polling() {
   const r = await fetch('/api/state'); state = await r.json();
   terapkanPeran();
-  gambarZona(); gambarMarker(); renderDaftar(); renderKejadian(); renderJarak(); renderStat();
+  gambarZona(); gambarMarker(); renderDaftar(); renderKejadian(); renderJarak(); renderTahap(); renderStat();
   if (!dlg.open) isiDialog();
 }
 
@@ -95,6 +95,21 @@ function gambarMarker() {
 }
 const sumberEmoji = s => s === 'sos' ? '🆘' : s === 'ble' ? '⌚' : s === 'checkin' ? '✅' : '📱';
 
+function renderTahap() {
+  const el = document.getElementById('tahapList'); if (!el || !state.tahapan) return;
+  const per = {};
+  state.jamaah.forEach(m => { per[m.tahap] = (per[m.tahap] || 0) + 1; });
+  const zonaNama = {}; state.zona.forEach(z => zonaNama[z.id] = z.nama);
+  el.innerHTML = state.tahapan.map(t => {
+    const n = per[t.urutan] || 0;
+    const aktif = t.urutan === 1 && !per[2];
+    return `<div style="display:flex;gap:7px;align-items:center;padding:4px 0;border-bottom:1px dashed var(--garis)">
+      <b style="width:18px;text-align:center;color:${n ? 'var(--hijau)' : 'var(--text3)'}">${t.urutan}</b>
+      <div style="flex:1">${t.nama}<br><small style="color:var(--text3)">📍 ${zonaNama[t.zona_id] || t.zona_id}</small></div>
+      <span class="chip ${n ? 'c-ok' : 'c-luar'}">${n ? n + ' orang' : '—'}</span>
+    </div>`;
+  }).join('') + '<div style="font-size:9.5px;color:var(--text3);margin-top:5px">Tahap maju otomatis saat jamaah masuk zona tahap berikutnya.</div>';
+}
 function renderJarak() {
   const el = document.getElementById('jarakList'); if (!el || !state.zonaJarak) return;
   el.innerHTML = state.zonaJarak.map(z => `<div>📍 ${z.a} ↔ ${z.b} : <b>${z.km} km</b></div>`).join('');
@@ -159,10 +174,11 @@ function renderDaftar() {
     const sosBaru = state.kejadian.some(k => k.jamaah_id === m.id && k.tipe === 'sos' && Date.now() - new Date(k.waktu) < 15 * 60000);
     const zonaCls = m.zona === 'di luar zona' || !m.posisi ? 'c-luar' : 'c-ok';
     const menit = m.posisi ? Math.max(0, Math.round((Date.now() - new Date(m.posisi.waktu)) / 60000)) : null;
+    const lt = (state.latihanTot || {})[m.id];
     return `<div class="jm ${sosBaru ? 'sos' : ''} zona-${m.zona} ${m.punya_hp ? '' : 'ble'}" onclick="fokus('${m.id}')">
       <div class="ava">${inisial(m.nama)}</div>
       <div class="info"><b>${m.nama}</b>
-        <small>${m.punya_hp ? '📱' : '⌚ BLE'} · terakhir ${menit != null ? menit + ' mnt lalu (' + sumberEmoji(m.posisi.sumber) + ')' : 'belum ada'}</small></div>
+        <small>${m.punya_hp ? '📱' : '⌚ BLE'} · T${m.tahap || 1}/7${lt ? ' · 🥾 ' + (lt.meter / 1000).toFixed(1) + ' km' : ''} · terakhir ${menit != null ? menit + ' mnt lalu (' + sumberEmoji(m.posisi.sumber) + ')' : 'belum ada'}</small></div>
       <span class="chip ${zonaCls}">${m.zona}</span>
     </div>`;
   }).join('');
@@ -173,7 +189,7 @@ const inisial = n => n.replace(/^(H\.|Hj\.)\s*/, '').split(' ').slice(0, 2).map(
 
 function renderKejadian() {
   document.getElementById('kejadian').innerHTML = state.kejadian.slice(0, 25).map(k => {
-    const ikon = { sos: '🆘', masuk_zona: '🟢', keluar_zona: '🟠', checkin: '✅', ble_terlihat: '⌚' }[k.tipe] || '•';
+    const ikon = { sos: '🆘', masuk_zona: '🟢', keluar_zona: '🟠', checkin: '✅', ble_terlihat: '⌚', tahap: '🕋' }[k.tipe] || '•';
     const mJ = k.jamaah_id ? state.jamaah.find(x => x.id === k.jamaah_id) : null;
     const waK = mJ ? waDigits(mJ.hp) : '';
     return `<div class="kj">${ikon} <b>${k.nama || ''}</b> — ${k.keterangan}${(k.tipe === 'sos' && waK) ? ` <a href="https://wa.me/${waK}" target="_blank" rel="noopener" style="display:inline-block;background:#E7F6EC;border:1px solid #BEE3CC;color:#196A3D;font-weight:800;border-radius:8px;padding:4px 10px;text-decoration:none">💬 Hubungi</a>` : ''}<br><small style="color:var(--abu)">${new Date(k.waktu).toLocaleTimeString('id-ID')}</small></div>`;
