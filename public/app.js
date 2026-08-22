@@ -87,7 +87,7 @@ function cekMode() {
 }
 
 /* ---------- NAV (role-aware) ---------- */
-const VIEW_LABEL = { dash: '🗺️ Dashboard', kelola: '🛂 Kelola Jamaah', pengguna: '👥 Pengguna', simulasi: '🥾 Simulasi' };
+const VIEW_LABEL = { dash: '🗺️ Dashboard', kelola: '🛂 Kelola Jamaah', pengguna: '👥 Pengguna', simulasi: '🥾 Simulasi', progres: '📊 Progres Latihan' };
 function menuItems() {
   const p = S.sesi && S.sesi.peran;
   const w = S.wajah;
@@ -95,6 +95,7 @@ function menuItems() {
   items.push({ v: 'dash', l: '🗺️ Dashboard' });
   if (p === 'admin') items.push({ v: 'kelola', l: '🛂 Kelola Jamaah' });
   if (p === 'admin') items.push({ v: 'pengguna', l: '👥 Pengguna' });
+  if (p === 'admin' || p === 'ketrom' || p === 'ketua-regu') items.push({ v: 'progres', l: '📊 Progres Latihan' });
   if (w === 'latihan') {
     items.push({ v: 'simulasi', l: '🥾 Setup Simulasi' });
     items.push({ l: '🥾 Latihan Mandiri', href: 'latihan.html' });
@@ -115,15 +116,16 @@ function renderNav() {
 }
 function aktifViewLabel() {
   const on = document.querySelector('.view.on'); if (!on) return '';
-  const map = { 'view-dash': 'Dashboard', 'view-kelola': 'Kelola', 'view-pengguna': 'Pengguna', 'view-simulasi': 'Simulasi' };
+  const map = { 'view-dash': 'Dashboard', 'view-kelola': 'Kelola', 'view-pengguna': 'Pengguna', 'view-simulasi': 'Simulasi', 'view-progres': 'Progres Latihan' };
   return map[on.id] || '';
 }
 function tampilView(v) {
-  ['view-dash','view-kelola','view-pengguna','view-simulasi'].forEach(id => document.getElementById(id).classList.toggle('on', id === 'view-' + v));
+  ['view-dash','view-kelola','view-pengguna','view-simulasi','view-progres'].forEach(id => document.getElementById(id).classList.toggle('on', id === 'view-' + v));
   renderNav();
   if (v === 'kelola') muatJamaah();
   if (v === 'pengguna') muatUsers();
   if (v === 'simulasi') muatSesi();
+  if (v === 'progres') muatProgres();
   if (v === 'dash') setTimeout(() => peta && peta.invalidateSize(), 60);
 }
 
@@ -240,6 +242,25 @@ function renderKejadian() {
 function fokus(id) { id = decodeURIComponent(id); const m = state && state.jamaah.find(x => x.id === id); if (m && m.posisi && peta) { peta.flyTo([m.posisi.lat, m.posisi.lng], 16, { duration: 0.8 }); if (marker[id]) marker[id].openPopup(); } }
 function waDigits(t){ const d = String(t||'').replace(/[^0-9]/g,''); if(!d) return ''; if(d.startsWith('0')) return '62'+d.slice(1); if(d.startsWith('62')) return d; if(d.startsWith('8')) return '62'+d; return d; }
 const inisial = n => n.replace(/^(H\.|Hj\.)\s*/, '').split(' ').slice(0, 2).map(x => x[0]).join('').toUpperCase();
+const RITUAL_NAMA = ['Hotel→Haram','Tawaf','Sa\'i','→Mina','→Arafah','→Muzdalifah','→Mina (Jumrah)','→Haram (Ifadah)','Tawaf Wada\''];
+
+/* ---------- PROGRES LATIHAN (pembimbing) ---------- */
+async function muatProgres(){
+  const sesi = S.sesiLatihan;
+  const d = await api('/api/latihan/progres' + (sesi ? '?sesi='+sesi : '') );
+  if(!d.ok){ const el=document.getElementById('hasilProgres'); if(el) el.textContent='⚠️ '+(d.error||'gagal'); return; }
+  const el = document.getElementById('hasilProgres'); if(el) el.textContent = (d.total||0)+' jamaah · sesi '+(d.sesiId||'-');
+  const rows = d.rows || [];
+  const tbody = document.querySelector('#tabelProgres tbody');
+  tbody.innerHTML = rows.map(m=>{
+    const per = m.perRitual||{};
+    const list = Object.keys(per).map(k=>{
+      const i=Number(k); const nama = (i>=0 && i<RITUAL_NAMA.length)?RITUAL_NAMA[i]:('#'+k);
+      return `<span style="display:inline-block;background:#E8F1EC;color:var(--hijau);border-radius:6px;padding:2px 6px;margin:1px 3px 1px 0;font-size:9.5px;font-weight:700">${nama} ${per[k].meter.toLocaleString('id-ID')}m${per[k].sesi>1?' ×'+per[k].sesi:''}</span>`;
+    }).join('');
+    return `<tr><td><b>${esc(m.nama)}</b><br><small style="color:var(--abu)">${esc(m.regu||'—')}${m.punya_hp?'':' · ⌚ BLE'}</small></td><td><b>${m.meter.toLocaleString('id-ID')} m</b>${m.meter?'':' <small style="color:var(--merah)">belum</small>'}</td><td>${m.sesi}</td><td style="max-width:260px;font-size:10px;line-height:1.7">${list||'—'}</td></tr>`;
+  }).join('') || '<tr><td colspan=4 style="text-align:center;color:var(--abu)">Belum ada data latihan pada sesi ini.</td></tr>';
+}
 
 /* ---------- CHECKIN / SOS ---------- */
 function isiDialog() {
@@ -321,18 +342,28 @@ function pilihFoto(inp){ const f = inp.files && inp.files[0]; if(!f) return; con
 function hapusFoto(){ FOTO=''; document.getElementById('fFotoPrev').style.display='none'; document.getElementById('fFoto').value=''; document.getElementById('fFotoHapus').style.display='none'; }
 async function simpanForm(){ const b={ nama:document.getElementById('fNama').value, paspor:document.getElementById('fPaspor').value, hp:document.getElementById('fHp').value, umur:document.getElementById('fUmur').value, regu:document.getElementById('fRegu').value, hotel:document.getElementById('fHotel').value, punya_hp:document.getElementById('fHP').value==='1', beacon_id:document.getElementById('fBeacon').value, catatan:document.getElementById('fCatatan').value, foto:FOTO, mode:S.wajah, sesiId: state && state.sesiId }; if(!b.nama.trim()){ toast('Nama wajib diisi', true); return; } const r = editId ? await api('/api/jamaah/'+encodeURIComponent(editId),{method:'PUT',body:JSON.stringify(b)}) : await api('/api/jamaah',{method:'POST',body:JSON.stringify(b)}); document.getElementById('hasilKelola').textContent = r.ok ? (editId?'✅ Perubahan disimpan':'✅ Jamaah ditambahkan') : '❌ '+(r.error||'gagal'); document.getElementById('dlgForm').close(); muatJamaah(); }
 async function hapusJamaah(id,nama){ id=decodeURIComponent(id); if(!confirm('Hapus '+nama+' beserta riwayat posisinya?')) return; const r=await api('/api/jamaah/'+encodeURIComponent(id),{method:'DELETE'}); document.getElementById('hasilKelola').textContent = r.ok? '🗑️ '+nama+' dihapus' : '❌ '+(r.error||''); muatJamaah(); }
+let LL = null;
 async function latihLink(id,nama){
   id = decodeURIComponent(id);
   const r = await api('/api/jamaah/'+encodeURIComponent(id)+'/latihan-link',{method:'POST'});
   if(!r.ok){ toast('Gagal: '+(r.error||''), true); return; }
-  const link = r.url;
-  try { await navigator.clipboard.writeText(link); toast('✅ Link latihan '+nama+' disalin'); }
-  catch(e){ toast('Gagal menyalin otomatis'); }
-  const tetap = confirm('Link latihan untuk '+nama+' sudah dibuat. Salin & kirim ke jamaah via WhatsApp.\n\n'+link+'\n\nKlik OK untuk membuka WhatsApp (bagikan sendiri).');
-  if(tetap && navigator.clipboard){
-    const waUrl = 'https://wa.me/?text=' + encodeURIComponent('Assalamualaikum '+nama+', link latihan mandiri Anda untuk mempersiapkan fisik ibadah haji:\n\n'+link+'\n\nBuka link ini, isi nama, lalu mulai latihan sesuai target jarak. Rutin ya! 🥾');
-    window.open(waUrl,'_blank');
-  }
+  LL = { id, nama, link: r.url };
+  document.getElementById('llJudul').textContent = '🥾 Link Latihan — ' + nama;
+  document.getElementById('llNama').textContent = 'Kirim link ini ke '+nama+' agar ia bisa membuka latihan mandiri pribadinya, tanpa perlu login.';
+  document.getElementById('llLink').value = r.url;
+  document.getElementById('llHasil').textContent = '';
+  document.getElementById('dlgLatihLink').showModal();
+}
+async function salinLatihLink(){
+  if(!LL) return;
+  try { await navigator.clipboard.writeText(LL.link); document.getElementById('llHasil').textContent = '✅ Link disalin ke papan klip'; }
+  catch(e){ const inp=document.getElementById('llLink'); inp.select(); document.execCommand('copy'); document.getElementById('llHasil').textContent='✅ Link disalin'; }
+}
+function waLatihLink(){
+  if(!LL) return;
+  const waUrl = 'https://wa.me/?text=' + encodeURIComponent('Assalamualaikum '+LL.nama+', link latihan mandiri Anda untuk mempersiapkan fisik ibadah haji:\n\n'+LL.link+'\n\nBuka link ini, lalu mulai latihan sesuai target jarak. Rutin ya! 🥾');
+  window.open(waUrl,'_blank');
+  document.getElementById('llHasil').textContent = '💬 WhatsApp dibuka — kirim ke '+LL.nama;
 }
 function bukaImpor(){ document.getElementById('impHasil').textContent=''; document.getElementById('dlgImpor').showModal(); }
 async function jalankanImpor(){ const rows=document.getElementById('impTeks').value.split(/\r?\n/).map(l=>l.trim()).filter(l=>l&&!l.startsWith('#')).map(l=>l.split(/\t|;/).map(c=>c.trim())); if(!rows.length){ document.getElementById('impHasil').textContent='❌ Tidak ada baris'; return; } const r=await api('/api/jamaah/import',{method:'POST',body:JSON.stringify({rows,regu:document.getElementById('impRegu').value,hotel:document.getElementById('impHotel').value,mode:S.wajah,sesiId:state && state.sesiId})}); document.getElementById('impHasil').textContent = r.ok? `✅ ${r.sukses} diimpor${r.gagal.length?' · gagal: '+r.gagal.join('; '):''}` : '❌ '+r.error; muatJamaah(); }

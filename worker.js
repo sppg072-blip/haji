@@ -582,6 +582,29 @@ export default {
     }
 
     /* ---------- LATIHAN (odometer, wajah Simulasi) ---------- */
+    if (path === '/api/latihan/progres' && method === 'GET') {
+      if (!USER) return tolak();
+      const sesiId = (await sesiIdDari(DB, request, 'latihan')) || '';
+      const all = await semuaJamaah(DB, 'latihan', sesiId);
+      const ms = scopeJamaah(all, USER);
+      const agg = {};
+      if (sesiId) {
+        (await DB.prepare('SELECT jamaah_id, ritual, SUM(jarak_m) meter, COUNT(*) sesi FROM latihan WHERE sesi_id=? AND mode=? AND jamaah_id IS NOT NULL AND jamaah_id != ? GROUP BY jamaah_id, ritual').bind(sesiId, 'latihan', '').all()).results
+          .forEach(r => {
+            if (!agg[r.jamaah_id]) agg[r.jamaah_id] = {};
+            agg[r.jamaah_id][r.ritual] = { meter: Math.round(r.meter || 0), sesi: r.sesi };
+          });
+      }
+      const rows = ms.map(m => {
+        const a = agg[m.id] || {};
+        const meter = Object.values(a).reduce((s, x) => s + x.meter, 0);
+        const sesi = Object.values(a).reduce((s, x) => s + x.sesi, 0);
+        return { jamaah_id: m.id, nama: m.nama, regu: m.regu, punya_hp: !!m.punya_hp, meter, sesi, perRitual: a };
+      });
+      const byRegu = {};
+      rows.forEach(r => { (byRegu[r.regu || 'Tanpa Regu'] = byRegu[r.regu || 'Tanpa Regu'] || []).push(r); });
+      return j({ ok: true, sesiId, rows, byRegu, total: rows.length });
+    }
     if (path === '/api/latihan/me' && method === 'GET') {
       const tid = new URL(request.url).searchParams.get('tid') || '';
       if (!tid) return j({ ok: false, error: 'tid wajib' }, 400);

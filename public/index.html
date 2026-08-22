@@ -224,6 +224,20 @@ tr:hover td{background:#F6FAF7}
   <div class="kartu"><h3>Daftar Sesi Latihan</h3><div id="daftarSesi" style="font-size:12px;line-height:1.8"></div></div>
 </div>
 
+<!-- ==== VIEW: PROGRES LATIHAN (pembimbing) ==== -->
+<div id="view-progres" class="view">
+  <div class="panduan"><b>📊 Progres Latihan Jamaah</b> — pantau siapa yang sudah berlatih dan berapa meter per ritual, dikelompokkan per regu. Data dari <b>sesi latihan aktif</b>.</div>
+  <div class="kartu">
+    <div class="baris-tombol" style="margin-bottom:12px">
+      <button class="btn b-abu" onclick="muatProgres()">🔄 Segarkan</button>
+    </div>
+    <div style="overflow:auto"><table id="tabelProgres">
+      <thead><tr><th>Jamaah</th><th>Total</th><th>Sesi</th><th>Per Ritual</th></tr></thead><tbody></tbody>
+    </table></div>
+    <div class="hasil" id="hasilProgres"></div>
+  </div>
+</div>
+
 <!-- dialogs -->
 <dialog id="dlg">
   <h3 id="dlgJudul" style="color:var(--hijau);margin-bottom:8px"></h3>
@@ -279,6 +293,18 @@ tr:hover td{background:#F6FAF7}
   <div class="baris-tombol" style="justify-content:flex-end;margin-top:14px">
     <button class="btn b-abu" onclick="dlgUser.close()">Batal</button><button class="btn b1" onclick="simpanUser()">Simpan</button>
   </div>
+</dialog>
+
+<dialog id="dlgLatihLink">
+  <h3 id="llJudul" style="color:var(--hijau);margin-bottom:8px">🥾 Link Latihan</h3>
+  <p id="llNama" style="font-size:12px;color:var(--abu);margin-bottom:8px"></p>
+  <label>Link pribadi jamaah</label><input id="llLink" readonly>
+  <div class="baris-tombol" style="justify-content:flex-end;margin-top:10px">
+    <button class="btn b-abu" onclick="document.getElementById('dlgLatihLink').close()">Tutup</button>
+    <button class="btn b2" onclick="salinLatihLink()">📋 Salin</button>
+    <button class="btn b1" onclick="waLatihLink()">💬 Kirim WhatsApp</button>
+  </div>
+  <div class="hasil" id="llHasil"></div>
 </dialog>
 
 <dialog id="dlgKal">
