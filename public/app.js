@@ -121,6 +121,31 @@ async function kirimKal() {
   }, () => { btn.textContent = 'Gunakan Posisi Saya'; btn.disabled = false; toast('Tidak bisa membaca lokasi', 'e'); },
   { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 });
 }
+function cekMode() {
+  const m = localStorage.getItem('tbk_mode');
+  perbaruiBadgeMode(m);
+  if (!m) document.getElementById('modeOv').style.display = 'flex';
+}
+function perbaruiBadgeMode(m) {
+  const b = document.getElementById('modeBadge');
+  if (b) b.textContent = m === 'kenyataan' ? '🕋 Kenyataan' : (m === 'latihan' ? '🥾 Latihan' : 'belum dipilih');
+}
+async function pilihMode(m) {
+  localStorage.setItem('tbk_mode', m);
+  document.getElementById('modeOv').style.display = 'none';
+  perbaruiBadgeMode(m);
+  if (m === 'latihan') {
+    if (navigator.geolocation && confirm('Letakkan zona latihan di posisi Anda sekarang?'))
+      navigator.geolocation.getCurrentPosition(async p => {
+        await fetch('/api/zone/mode', { method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ mode: 'nyata', lat: p.coords.latitude, lng: p.coords.longitude }) });
+        polling(); peta.flyTo([p.coords.latitude, p.coords.longitude], 15);
+      }, () => toast('Izin lokasi ditolak — pakai menu Mode untuk kalibrasi manual', 'e'), { enableHighAccuracy: true, timeout: 8000 });
+  } else {
+    if (confirm('Gunakan koordinat asli Makkah (Masjidil Haram, Mina, Arafah, Muzdalifah)?\nKalibrasi titik kunci tetap bisa mengubahnya kapan saja.')) modeMakkah();
+  }
+}
+function gantiMode() { document.getElementById('modeOv').style.display = 'flex'; }
 function renderStat() {
   const s = state.stat;
   document.getElementById('stat').innerHTML =
@@ -212,6 +237,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   await seed();
   if (!cekSesi()) return;      // tampilkan login, tunggu masuk
   init();
+  cekMode();                   // satu kali per sesi: Latihan atau Kenyataan
 });
 
 /* ---- navigasi tab bawah (HP) ---- */
