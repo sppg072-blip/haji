@@ -65,22 +65,60 @@ dialog#dlgLat select,dialog#dlgLat input{width:100%;padding:10px;border:1px soli
     <div class="aksi">
       <button class="bsaya" onclick="sayaDiSini()"><i class="fas fa-location-dot"></i> Saya di sini (check-in)</button>
       <button class="bsos" onclick="sos()"><i class="fas fa-triangle-exclamation"></i> SOS — AKU TERPISAH!</button>
-      <button class="bsaya" style="background:#0B5D3B" onclick="kirimPosisiWA()"><i class="fab fa-whatsapp"></i> Kirim Posisi Saya Sekarang via WA</button>
-      <div style="display:flex;gap:8px;align-items:center;width:100%">
-        <select id="pdfSize" style="flex:1;padding:10px;border:1px solid var(--garis);border-radius:10px;font-size:12px;font-weight:700">
-          <option value="kartu-leher">📇 Kartu Leher (100×138 mm)</option>
-          <option value="a5">½ A4 (148×210 mm)</option>
-          <option value="a4">A4 (210×297 mm)</option>
-        </select>
-        <button class="bwa" onclick="unduhPDF()" style="flex:1;white-space:nowrap"><i class="fas fa-file-pdf"></i> 📄 Unduh PDF</button>
-      </div>
-      <button class="bwa" onclick="window.print()"><i class="fas fa-print"></i> 🖨️ Cetak</button>
+      <button class="bwa" onclick="unduhPDF()"><i class="fas fa-file-pdf"></i> 📄 Unduh PDF (kartu leher)</button>
     </div>
     <div class="hasil" id="hasil"></div>
     
   </div>
   <div class="kaki">Kartu Keselamatan Jamaah — <b>IPHI TAMBAKROMO</b>, Kec. Tambakromo, Kab. Pati, Jawa Tengah, Indonesia · Tracking Amanah Mengawal Barisan · Awasi Kendali Rombongan · Optimalisasi Manajemen Operasional · tunjukkan QR ini kepada ketua regu · data lokasi hanya dikirim saat tombol ditekan</div>
 </div>
+
+<!-- Template kartu leher (untuk PDF) — identik dengan cetak massal -->
+<div id="kartuCetak" class="kkartu-cetak" style="position:fixed;left:-12000px;top:0;width:100mm;height:138mm;background:#fff;padding:5mm;display:flex;flex-direction:column;overflow:hidden">
+  <div class="kepala">
+    <div class="brand">
+      <div class="flag"></div>
+      <div class="brand-teks"><div class="nama-negara">REPUBLIK INDONESIA</div><div class="sub-negara">Kec. Tambakromo · Kab. Pati · Jawa Tengah</div></div>
+    </div>
+    <span class="peran" id="cetakPeran"></span>
+  </div>
+  <div class="badan">
+    <div class="foto" id="cetakFoto">--</div>
+    <div class="tengah">
+      <div class="nama" id="cetakNama">--</div>
+      <div class="meta" id="cetakMeta"></div>
+    </div>
+  </div>
+  <div class="qrblok">
+    <div class="qr" id="cetakQr"></div>
+    <div class="qrteks">
+      <b>Jika terpisah dari rombongan, scan QR ini</b><br>
+      <span style="opacity:.85">If separated from your group,<br>scan this QR code</span><br>
+      <span dir="rtl" style="opacity:.9;font-size:3.4mm;font-weight:700">إذا انفصلت عن المجموعة، امسح رمز QR هذا</span>
+    </div>
+  </div>
+  <div class="sos">🆘 DARURAT — TEKAN "SOS" DI KARTU DIGITAL · HUBUNGI KETUA REGU</div>
+</div>
+<style>
+.kkartu-cetak{border:1px dashed #9DB4A8;border-radius:4mm;box-sizing:border-box}
+.kkartu-cetak .kepala{display:flex;justify-content:space-between;align-items:center;border-bottom:.6mm solid var(--hijau);padding-bottom:2mm;margin-bottom:3mm}
+.kkartu-cetak .brand{display:flex;align-items:center;gap:2mm}
+.kkartu-cetak .brand .flag{width:11mm;height:7mm;border:.3mm solid #C9DAD0;border-radius:.8mm;overflow:hidden;background:linear-gradient(to bottom,var(--merah) 0 50%,#fff 50% 100%)}
+.kkartu-cetak .brand-teks{display:flex;flex-direction:column;line-height:1.15}
+.kkartu-cetak .nama-negara{font-size:3.6mm;letter-spacing:.6mm;font-weight:900;color:#1F2A25}
+.kkartu-cetak .sub-negara{font-size:2.4mm;color:#4A5B52}
+.kkartu-cetak .peran{background:var(--hijau);color:#fff;font-size:3mm;font-weight:800;border-radius:1.2mm;padding:.8mm 2.4mm}
+.kkartu-cetak .badan{display:flex;gap:4mm;align-items:center}
+.kkartu-cetak .foto{width:30mm;height:38mm;border-radius:2mm;object-fit:cover;background:#E8F1EC;display:flex;align-items:center;justify-content:center;font-weight:900;color:var(--hijau);font-size:10mm;border:.5mm solid #C9DAD0;flex-shrink:0}
+.kkartu-cetak .nama{font-size:6.5mm;font-weight:900;color:#1F2A25;line-height:1.1;margin-bottom:2mm}
+.kkartu-cetak .meta{font-size:3.4mm;color:#3C4A42;line-height:1.7}
+.kkartu-cetak .meta b{color:#1F2A25}
+.kkartu-cetak .qrblok{display:flex;gap:4mm;align-items:center;justify-content:center;margin:4mm 0 3mm}
+.kkartu-cetak .qr{width:26mm;height:26mm;flex-shrink:0}
+.kkartu-cetak .qr img{width:26mm!important;height:26mm!important}
+.kkartu-cetak .qrteks{font-size:3.2mm;color:#4A5B52;text-align:left;line-height:1.5}
+.kkartu-cetak .sos{font-size:3mm;color:#fff;background:var(--merah);border-radius:1.5mm;padding:2mm;text-align:center;font-weight:800;margin-top:auto}
+</style>
 <script>
 const q = new URLSearchParams(location.search);
 const id = q.get('id') || 'jm01';
@@ -103,6 +141,14 @@ async function init(){
     <div><b>Hotel</b>${m.hotel||'-'}</div><div><b>Zona terakhir</b>${m.zona||'—'}</div>
     <div style="grid-column:1/3"><b>No. HP</b><a href="https://wa.me/${(m.hp||'').replace(/[^0-9]/g,'').replace(/^0/,'62')}" target="_blank" style="color:#0B5D3B;font-weight:700">${m.hp||'—'} 💬</a></div>`;
   new QRCode(document.getElementById('qr'), { text: location.href, width: 128, height: 128, correctLevel: QRCode.CorrectLevel.M });
+  // isi template kartu leher untuk ekspor PDF (identik dengan cetak massal)
+  document.getElementById('cetakPeran').textContent = m.punya_hp&&m.punya_gelang?'📱+⌚ HP & GELANG':(m.punya_hp?'📱 BER-HP':'⌚ GELANG BLE');
+  const cf = document.getElementById('cetakFoto');
+  if (m.foto){ cf.style.cssText += ';overflow:hidden;display:flex'; cf.innerHTML = '<img src="'+m.foto+'" style="width:100%;height:100%;object-fit:cover">'; }
+  else cf.textContent = m.nama.replace(/^(H\.|Hj\.)\s*/,'').split(' ').slice(0,2).map(x=>x[0]).join('');
+  document.getElementById('cetakNama').textContent = m.nama;
+  document.getElementById('cetakMeta').innerHTML = '<b>Regu:</b> '+(m.regu||'-')+'<br><b>Paspor:</b> '+(m.paspor||'-')+'<br><b>Hotel:</b> '+(m.hotel||'-')+(m.catatan?'<br><i>'+m.catatan+'</i>':'');
+  new QRCode(document.getElementById('cetakQr'), { text: location.origin+'/jamaah.html?id='+m.id, width: 120, height: 120, correctLevel: QRCode.CorrectLevel.M });
 }
 const validasiGPS = cb => !navigator.geolocation ? cb(21.4225,39.8262) : navigator.geolocation.getCurrentPosition(p=>cb(p.coords.latitude,p.coords.longitude),()=>cb(21.4225,39.8262),{enableHighAccuracy:true,timeout:8000,maximumAge:0});
 function waDigits(t){ const d=String(t||'').replace(/[^0-9]/g,''); if(!d) return ''; if(d.startsWith('0')) return '62'+d.slice(1); if(d.startsWith('62')) return d; if(d.startsWith('8')) return '62'+d; return d; }
@@ -134,43 +180,28 @@ function kirim(path, lat, lng, metode){
 }
 function sayaDiSini(){ validasiGPS((lat,lng)=>kirim('/api/checkin',lat,lng,'kartu-jamaah')); }
 function sos(){ validasiGPS((lat,lng)=>kirim('/api/sos',lat,lng,'sos')); }
-/* ---- Ekspor PDF kartu (per jamaah, 1 halaman / ½ A4) ---- */
+/* ---- Ekspor PDF kartu leher (sama seperti cetak massal) ---- */
 async function unduhPDF(){
-  const kartu = document.querySelector('.kartu');
-  if(!kartu){ alert('Kartu belum dimuat'); return; }
+  const kartu = document.getElementById('kartuCetak');
+  if(!kartu){ alert('Kartu belum siap'); return; }
   if(typeof html2canvas==='undefined' || typeof window.jspdf==='undefined'){ alert('Library PDF belum termuat (butuh internet). Coba lagi / hardware refresh.'); return; }
-  // pilihan ukuran (default: kartu leher 100×138 mm)
-  const sel = document.getElementById('pdfSize');
-  const uk = sel ? sel.value : 'kartu-leher';
-  const DIM = { 'kartu-leher': [100,138], 'a5':[148,210], 'a4':[210,297] };
-  const [pageW, pageH] = DIM[uk] || DIM['kartu-leher'];
   const btn = event.target; const lbl = btn.innerHTML; btn.textContent = '⏳ Membuat PDF…'; btn.disabled = true;
   try {
-    const canvas = await html2canvas(kartu, { scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false });
+    const cardW = 100, cardH = 138, m = 3;
+    const canvas = await html2canvas(kartu, { scale: 3, backgroundColor: '#ffffff', useCORS: true, logging: false });
     const img = canvas.toDataURL('image/jpeg', 0.93);
     const { jsPDF } = window.jspdf;
-    const m = 5;
-    const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: [pageW, pageH] });
-    const maxW = pageW - m*2, maxH = pageH - m*2;
+    const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: [cardW, cardH] });
+    const maxW = cardW - m*2, maxH = cardH - m*2;
     const ratio = Math.min(maxW / canvas.width, maxH / canvas.height);
     const drawW = canvas.width * ratio, drawH = canvas.height * ratio;
-    pdf.addImage(img, 'JPEG', (pageW - drawW)/2, (pageH - drawH)/2, drawW, drawH);
+    pdf.addImage(img, 'JPEG', (cardW - drawW)/2, (cardH - drawH)/2, drawW, drawH);
     pdf.save('kartu-' + (document.getElementById('nama').textContent || 'jamaah') + '.pdf');
     btn.innerHTML = lbl; btn.disabled = false;
   } catch(e){
     btn.innerHTML = lbl; btn.disabled = false;
     alert('Gagal membuat PDF: ' + e.message);
   }
-}
-function kirimPosisiWA(){
-  /* OTOMATIS: posisi GPS saat ini + peta, sekali kirim */
-  posisiLalu((lat,lng)=>{
-    const jam = new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
-    const peta = 'https://maps.google.com/?q='+lat.toFixed(6)+','+lng.toFixed(6);
-    const teks = encodeURIComponent('[IPHI TAMBAKROMO] Assalamualaikum, saya berada di posisi ini ('+jam+') dan MENUNGGU DIJEMPUT. Peta (klik untuk rute):\n'+peta+'\n\nKartu digital saya: '+location.href);
-    window.open('https://wa.me/?text='+teks,'_blank');
-    document.getElementById('hasil').textContent='✅ Posisi terkirim via WA (peta bisa diklik penerima)';
-  });
 }
 init();
 </script>
