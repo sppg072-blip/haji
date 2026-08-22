@@ -29,6 +29,12 @@ button{border:none;border-radius:12px;padding:15px;font-size:15px;font-weight:80
 .hasil{margin-top:10px;font-size:12.5px;font-weight:700;color:var(--hijau);min-height:18px}
 .kaki{background:#F4F8F5;font-size:10px;color:#5A6B62;padding:10px;text-align:center;line-height:1.6}
 .tag-ble{display:inline-block;background:#F3EEDE;color:#7C5E14;font-size:11px;font-weight:800;border-radius:999px;padding:4px 10px;margin-top:6px}
+@media print{
+  body{background:#fff;padding:0;display:flex;justify-content:center}
+  .aksi,.hasil{display:none!important}
+  .kartu{box-shadow:none;border:0.4mm solid #0B5D3B;width:86mm}
+  @page{size:86mm 96mm;margin:2mm}
+}
 </style>
 </head>
 <body>
@@ -46,6 +52,7 @@ button{border:none;border-radius:12px;padding:15px;font-size:15px;font-weight:80
       <button class="bsaya" onclick="sayaDiSini()"><i class="fas fa-location-dot"></i> Saya di sini (check-in)</button>
       <button class="bsos" onclick="sos()"><i class="fas fa-triangle-exclamation"></i> SOS — AKU TERPISAH!</button>
       <button class="bwa" onclick="bagikanWA()"><i class="fab fa-whatsapp"></i> Bagikan Live Location (WA)</button>
+      <button class="bwa" onclick="window.print()"><i class="fas fa-print"></i> 🖨️ Cetak Kartu Ini</button>
     </div>
     <div class="hasil" id="hasil"></div>
   </div>
