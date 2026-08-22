@@ -89,8 +89,12 @@ function pilihLokasi(l) {
   // Makkah selalu Tracking
   if (makkah && S.wajah !== 'nyata') S.wajah = 'nyata';
   document.getElementById('modeOv').style.display = 'flex';
-  // Indonesia: mulai baca GPS sejak sekarang (warm-up) supaya zona bisa dibuat cepat
-  if (!makkah) bacaGPS().then(pos => gambarPosisiSaya(pos.lat, pos.lng, pos.akurasi));
+  // Indonesia: mulai baca GPS sejak sekarang (warm-up) supaya zona bisa dibuat cepat;
+  // peta langsung terbang ke posisi/kadalah perkiraan — tidak menunggu di view Makkah
+  if (!makkah) bacaGPS().then(pos => {
+    gambarPosisiSaya(pos.lat, pos.lng, pos.akurasi);
+    if (peta) peta.flyTo([pos.lat, pos.lng], 13);
+  });
   renderNav();
 }
 /* Pasang zona Tracking Indonesia di posisi terbaik yang tersedia (GPS, atau perkiraan bila gagal). */
@@ -107,18 +111,19 @@ async function pasangZonaIndonesia(pesanOk) {
     await polling(true);
   } else toast('Gagal: '+(r.error||''), true);
 }
-/* Set zona default sesuai lokasi (Indonesia = posisi Anda; Makkah = koordinat asli). */
-async function setZonaLokasi() {
-  const l = S.lokasi;
-  if (l === 'makkah') {
+/* Pastikan zona Tracking tersedia untuk lokasi terpilih — HANYA bila belum ada
+   (bootstrap pertama kali, tanpa konfirmasi karena tidak menimpa apa pun).
+   Mengubah zona yang sudah ada tetap lewat 🔁 Reset Zona / 🎯 Kalibrasi. */
+async function pastikanZonaTracking() {
+  await polling(true);                                   // state segar utk mode+lokasi ini
+  if (state && state.zona && state.zona.length) return;  // zona sudah ada -> jangan sentuh
+  if (S.lokasi === 'indonesia') {
+    await pasangZonaIndonesia('🇮🇩 Zona Tracking Indonesia ditempatkan di posisi Anda');
+  } else {
     const r = await api('/api/zone/track', { method:'POST', body: JSON.stringify({ lokasi:'makkah' }) });
-    if (r.ok) { toast('🕋 Zona Tracking = koordinat Makkah'); polling(); }
+    if (r.ok) { toast('🕋 Zona Tracking = koordinat Makkah'); await polling(true); }
     else toast('Gagal set zona Makkah: '+(r.error||''), true);
-    return;
   }
-  // Indonesia: perlu posisi untuk meletakkan zona proporsional
-  if (!confirm('Letakkan zona Tracking Indonesia (proporsi jarak asli) di posisi Anda sekarang?')) { toast('Zona Indonesia manual via 🎯 Kalibrasi'); return; }
-  await pasangZonaIndonesia('🇮🇩 Zona Tracking Indonesia ditempatkan di posisi Anda');
 }
 
 /* ---------- POSISI SAYA (GPS) ---------- */
@@ -156,15 +161,15 @@ function pilihWajah(w, silent) {
   if (S.lokasi === 'makkah') w = 'nyata';
   S.wajah = w;
   document.getElementById('modeOv').style.display = 'none';
-  // kalau baru pilih mode & lokasi indonesia & tracking, set zona
-  if (!silent && w === 'nyata' && S.lokasi === 'indonesia') setZonaLokasi();
+  // kalau baru pilih mode: pastikan zona tersedia (bootstrap sekali, tidak menimpa)
+  if (!silent && w === 'nyata') pastikanZonaTracking();
   // Simulasi di Indonesia: otomatis buat sesi + letakkan zona proporsional di posisi Anda.
   if (!silent && w === 'latihan' && S.lokasi === 'indonesia') initZonaLatihanAuto();
   document.getElementById('wSim').classList.toggle('on', w === 'latihan');
   document.getElementById('wNyata').classList.toggle('on', w === 'nyata');
-  // tag wajah di dashboard
+  // tag wajah di dashboard (lokasi ikut, supaya jelas Indonesia/Makkah)
   const tag = document.getElementById('viewTag');
-  if (tag) tag.textContent = w === 'latihan' ? '🥾 Simulasi' : '🕋 Tracking';
+  if (tag) tag.textContent = w === 'latihan' ? '🥾 Simulasi' : (S.lokasi === 'indonesia' ? '🕋 Tracking · 🇮🇩 Indonesia' : '🕋 Tracking · Makkah');
   // header warna
   document.documentElement.style.setProperty('--wajah-kepala', w === 'latihan'
     ? 'linear-gradient(120deg,#0B4F63,#0E7490)' : 'linear-gradient(120deg,#0B5D3B,#12855A)');
@@ -253,10 +258,15 @@ async function polling(fresh) {
 }
 function renderSesiInfo() {
   const el = document.getElementById('sesiInfo');
+  if (!el) return;
   const peran = S.sesi && S.sesi.peran;
-  const lbl = { ketrom: '🧭 KaRom', admin: '🛂 Admin', 'ketua-regu': '🚩 ' + (S.sesi.regu || '') }[peran] || '';
-  const w = S.wajah === 'latihan' ? (state && state.sesiId ? ' · sesi ' + state.sesiId : ' · tanpa sesi') : ' · Makkah';
-  el.textContent = (lbl || S.sesi.user) + w;
+  const lbl = { ketrom: '🧭 KaRom', admin: '🛂 Admin', 'ketua-regu': '🚩 ' + (S.sesi.regu || '') }[peran] || (S.sesi && S.sesi.user) || '';
+  // label lokasi mengikuti pilihan pengguna — BUKAN hardcoded Makkah
+  const lok = S.lokasi === 'indonesia' ? '🇮🇩 Indonesia' : '🕋 Makkah';
+  const w = S.wajah === 'latihan'
+    ? ' · 🥾 Simulasi' + (state && state.sesiId ? ' · sesi ' + state.sesiId : ' · tanpa sesi')
+    : ' · 🕋 Tracking · ' + lok;
+  el.textContent = (lbl || '') + w;
 }
 
 /* ---------- PETA ---------- */
@@ -456,7 +466,7 @@ async function bukaKal() {
   if (!state.zona || !state.zona.length) {
     toast('⏳ Zona belum ada — membuat otomatis di posisi Anda…');
     if (S.wajah === 'latihan') await initZonaLatihanAuto();
-    else await setZonaLokasi();
+    else await pastikanZonaTracking();
     await polling(true);
     if (!state || !state.zona || !state.zona.length) {
       toast('Zona masih belum dibuat — periksa koneksi lalu coba lagi, atau reset zona.', true); return;

@@ -586,9 +586,18 @@ async function tangani(request, env) {
     /* ---------- Tracking: set zona di lokasi (Indonesia = proporsional, Makkah = koordinat asli) ---------- */
     if (path === '/api/zone/track' && method === 'POST') {
       if (!USER) return tolak();
-      if (USER.peran !== 'admin' && USER.peran !== 'ketrom') return j({ ok: false, error: 'khusus Admin / KaRom' }, 403);
       const b = await request.json().catch(() => ({}));
       const lokasi = (b.lokasi === 'indonesia') ? 'indonesia' : 'makkah';
+      /* Bootstrap: bila zona lokasi ini BELUM ada, peran mana pun boleh membuatnya
+         (agar KaRu yang login lebih dulu tidak melihat layar kosong).
+         Mengubah zona yang SUDAH ada tetap khusus Admin/KaRom. */
+      const sesiTujuan = lokasi === 'indonesia' ? 'live-ind' : 'live';
+      const zonAda = await DB.prepare('SELECT COUNT(*) c FROM zona WHERE sesi_id=? AND mode=?').bind(sesiTujuan, 'nyata').first();
+      const hanyaUntukBoleh = () => {
+        if (zonAda && zonAda.c && USER.peran !== 'admin' && USER.peran !== 'ketrom') return true;
+        return false;
+      };
+      if (hanyaUntukBoleh()) return j({ ok: false, error: 'zona sudah diatur — khusus Admin / KaRom yang dapat mengubahnya ( gunakan 🔁 Reset Zona / 🎯 Kalibrasi )' }, 403);
       // Bila minta Indonesia tapi koordinat tidak lengkap -> error jelas (bukan diam-diam reset ke Makkah)
       if (lokasi === 'indonesia') {
         if (!Number.isFinite(b.lat) || !Number.isFinite(b.lng)) return j({ ok: false, error: 'butuh koordinat (posisi Anda) bila lokasi=Indonesia' }, 400);
