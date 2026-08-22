@@ -122,6 +122,8 @@ function pilihWajah(w, silent) {
   document.getElementById('modeOv').style.display = 'none';
   // kalau baru pilih mode & lokasi indonesia & tracking, set zona
   if (!silent && w === 'nyata' && S.lokasi === 'indonesia') setZonaLokasi();
+  // Simulasi di Indonesia: otomatis buat sesi + letakkan zona proporsional di posisi Anda.
+  if (!silent && w === 'latihan' && S.lokasi === 'indonesia') initZonaLatihanAuto();
   document.getElementById('wSim').classList.toggle('on', w === 'latihan');
   document.getElementById('wNyata').classList.toggle('on', w === 'nyata');
   // tag wajah di dashboard
@@ -407,13 +409,13 @@ document.getElementById('dlgOk').onclick = async () => {
 /* ---------- KALIBRASI ---------- */
 function bukaKal() {
   if (!state) return;
-  // kalau zona belum ada di mode/lokasi ini, minta set zona dulu
+  // kalau zona belum ada di mode/lokasi ini, buat otomatis lalu buka kalibrasi
   if (!state.zona || !state.zona.length) {
-    const l = S.lokasi === 'indonesia' ? 'Indonesia' : 'Makkah';
-    const pesan = S.wajah === 'latihan'
-      ? 'Zona Simulasi belum diletakkan. Buka menu Setup Simulasi → 📡 Letakkan Zona di Posisi Saya, lalu kembali ke sini untuk kalibrasi per titik.'
-      : 'Zona Tracking ' + l + ' belum diletakkan. Klik 🔁 Reset Zona Lokasi (atau tetapkan via posisi Anda), lalu kembali untuk kalibrasi per titik.';
-    toast('⚠️ ' + pesan, true);
+    toast('⏳ Zona belum ada — membuat otomatis…');
+    const buat = S.wajah === 'latihan'
+      ? () => initZonaLatihanAuto()
+      : () => setZonaLokasi();
+    Promise.resolve(buat()).then(() => setTimeout(() => { polling(true); bukaKal(); }, 700));
     return;
   }
   const sel = document.getElementById('kalZona');
@@ -452,6 +454,26 @@ async function buatSesi() {
 }
 function pakaiSesi(id) { S.sesiLatihan = id; toast('Sesi dipakai: ' + id); polling(); }
 function muatSesiLatihan() { muatSesi(); }
+/* Buka Simulasi di Indonesia: otomatis buat sesi + letakkan zona proporsional di posisi pengguna.
+   Tidak meminta konfirmasi berulang; bila GPS gagal, fallback ke koordinat perkiraan + notifikasi. */
+async function initZonaLatihanAuto() {
+  // pastikan ada sesi latihan
+  if (!S.sesiLatihan) await buatSesi();
+  // fungsi untuk menempatkan zona di koordinat yang diberikan
+  const pasang = async (lat, lng) => {
+    const r = await api('/api/zone/init', { method:'POST', body: JSON.stringify({ lat, lng, sesiId: S.sesiLatihan, regu: S.sesi.regu }) });
+    if (r.ok) { S.sesiLatihan = r.sesiId; polling(); if (peta) peta.flyTo([lat, lng], 13); }
+  };
+  if (!navigator.geolocation) { await pasang(-6.9932, 110.4203); toast('Zona simulasi dipasang di koordinat perkiraan (Semarang) karena GPS tak tersedia.', true); return; }
+  try {
+    navigator.geolocation.getCurrentPosition(
+      async p => { await pasang(p.coords.latitude, p.coords.longitude); toast('✅ Zona simulasi otomatis di sekitar posisi Anda'); },
+      async () => { await pasang(-6.9932, 110.4203); toast('⚠️ GPS tak terbaca — zona simulasi dipasang di koordinat perkiraan (Semarang).\nGunakan 🎯 Kalibrasi Titik untuk menyesuaikan.', true); },
+      { enableHighAccuracy:true, timeout:10000, maximumAge:0 }
+    );
+  } catch(e){ await pasang(-6.9932, 110.4203); }
+}
+
 async function initZonaLatihan() {
   if (!navigator.geolocation) { toast('Perangkat tidak mendukung lokasi', true); return; }
   if (!confirm('Letakkan zona latihan (proporsi jarak asli) di posisi Anda sekarang?\nZona: Hotel (pusat) → Masjidil Haram +2,5 km → Mina +7 km → Arafah +9 km → Muzdalifah +8 km.\nJarang antar titik mengikuti jarak ibadah yang sebenarnya.')) return;
