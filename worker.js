@@ -65,6 +65,7 @@ export default {
 
     /* ---------- SEED (idempoten) ---------- */
     if (path === '/api/seed' && request.method === 'POST') {
+      try { await DB.prepare('ALTER TABLE jamaah ADD COLUMN foto TEXT').run(); } catch (e) {} /* migrasi otomatis v1.1 */
       const ada = await DB.prepare('SELECT COUNT(*) c FROM jamaah').first();
       if (ada && ada.c > 0) return j({ ok: true, pesan: 'data sudah ada', jumlah: ada.c });
       const zonaSeed = [
@@ -160,9 +161,9 @@ export default {
       const b = await request.json();
       if (!b || !b.nama || !String(b.nama).trim()) return j({ ok: false, error: 'nama wajib diisi' }, 400);
       const id = b.id || ('jm' + Date.now().toString(36));
-      await DB.prepare('INSERT INTO jamaah VALUES (?,?,?,?,?,?,?,?,?,?)')
+      await DB.prepare('INSERT INTO jamaah VALUES (?,?,?,?,?,?,?,?,?,?,?)')
         .bind(id, String(b.nama).trim(), b.paspor || '', b.hp || '', Number(b.umur) || null,
-              b.regu || 'Regu 1 – Wisata Iman', b.hotel || '', b.punya_hp ? 1 : 0, b.beacon_id || '', b.catatan || '').run();
+              b.regu || 'Regu 1 – Wisata Iman', b.hotel || '', b.punya_hp ? 1 : 0, b.beacon_id || '', b.catatan || '', b.foto || '').run();
       const h = await DB.prepare("SELECT * FROM zona WHERE nama LIKE 'Hotel%'").first();
       if (h) await catatPosisiKejadian(DB, id, h.lat + (Math.random() - .5) * 0.002, h.lng + (Math.random() - .5) * 0.002, 'checkin', 25);
       return j({ ok: true, id });
@@ -170,11 +171,11 @@ export default {
     if (path.startsWith('/api/jamaah/') && request.method === 'PUT') {
       const id = decodeURIComponent(path.split('/')[3]);
       const b = await request.json();
-      const ada = await DB.prepare('SELECT id FROM jamaah WHERE id=?').bind(id).first();
+      const ada = await DB.prepare('SELECT id, foto FROM jamaah WHERE id=?').bind(id).first();
       if (!ada) return j({ ok: false, error: 'jamaah tidak ditemukan' }, 404);
-      await DB.prepare('UPDATE jamaah SET nama=?, paspor=?, hp=?, umur=?, regu=?, hotel=?, punya_hp=?, beacon_id=?, catatan=? WHERE id=?')
+      await DB.prepare('UPDATE jamaah SET nama=?, paspor=?, hp=?, umur=?, regu=?, hotel=?, punya_hp=?, beacon_id=?, catatan=?, foto=? WHERE id=?')
         .bind(String(b.nama || '').trim() || 'Tanpa Nama', b.paspor || '', b.hp || '', Number(b.umur) || null,
-              b.regu || '', b.hotel || '', b.punya_hp ? 1 : 0, b.beacon_id || '', b.catatan || '', id).run();
+              b.regu || '', b.hotel || '', b.punya_hp ? 1 : 0, b.beacon_id || '', b.catatan || '', b.foto === undefined ? (ada.foto || '') : b.foto, id).run();
       return j({ ok: true });
     }
     if (path.startsWith('/api/jamaah/') && request.method === 'DELETE') {
@@ -198,9 +199,9 @@ export default {
         if (!nama) { gagal.push('baris ' + (i + 1) + ': nama kosong'); continue; }
         const id = 'jm' + Date.now().toString(36) + i;
         const punyaHP = /^(ya|hp|1|true)$/i.test(String(r[4] == null ? 'ya' : r[4]));
-        await DB.prepare('INSERT INTO jamaah VALUES (?,?,?,?,?,?,?,?,?,?)')
+        await DB.prepare('INSERT INTO jamaah VALUES (?,?,?,?,?,?,?,?,?,?,?)')
           .bind(id, nama, String(r[1] || '').trim(), String(r[2] || '').trim(), Number(r[3]) || null,
-                b.regu || 'Regu 1 – Wisata Iman', b.hotel || '', punyaHP ? 1 : 0, String(r[5] || '').trim(), String(r[6] || '').trim()).run();
+                b.regu || 'Regu 1 – Wisata Iman', b.hotel || '', punyaHP ? 1 : 0, String(r[5] || '').trim(), String(r[6] || '').trim(), String(r[7] || '').trim()).run();
         if (h) await catatPosisiKejadian(DB, id, h.lat + (Math.random() - .5) * 0.002, h.lng + (Math.random() - .5) * 0.002, 'checkin', 25);
         sukses++;
       }

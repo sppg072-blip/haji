@@ -5,7 +5,8 @@ CREATE TABLE IF NOT EXISTS jamaah (
   paspor TEXT, hp TEXT, umur INTEGER, regu TEXT, hotel TEXT,
   punya_hp INTEGER DEFAULT 1,          -- 1 = bawa smartphone aktif (Fase 2), 0 = hanya gelang BLE (Fase 3)
   beacon_id TEXT,                       -- ID gelang iBeacon (mis. FSC-BP107D)
-  catatan TEXT
+  catatan TEXT,
+  foto TEXT                             -- foto jamaah (data-URI JPEG terkompres / URL)
 );
 CREATE TABLE IF NOT EXISTS zona (
   id TEXT PRIMARY KEY,

@@ -13,7 +13,8 @@ body{background:#EEF3F0;display:flex;justify-content:center;padding:18px}
 .kartu{background:#fff;border-radius:18px;box-shadow:0 10px 34px rgba(15,40,30,.16);max-width:380px;width:100%;overflow:hidden}
 .kpala{background:linear-gradient(120deg,var(--hijau),#12855A);color:#fff;padding:16px;text-align:center}
 .kpala h1{font-size:16px}.kpala small{opacity:.85}
-.ava{width:64px;height:64px;border-radius:50%;background:#fff;color:var(--hijau);font-weight:800;font-size:22px;display:flex;align-items:center;justify-content:center;margin:0 auto 8px;border:3px solid #ffffff88}
+.ava{width:64px;height:64px;border-radius:50%;background:#fff;color:var(--hijau);font-weight:800;font-size:22px;display:flex;align-items:center;justify-content:center;margin:0 auto 8px;border:3px solid #ffffff88;overflow:hidden}
+.ava img{width:100%;height:100%;object-fit:cover}
 .badan{padding:16px;text-align:center}
 #qr{display:flex;justify-content:center;margin:10px 0}
 .info{display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12px;text-align:left;margin:10px 0}
@@ -57,7 +58,9 @@ async function init(){
   const m = d.jamaah.find(x=>x.id===id); if(!m){document.getElementById('nama').textContent='Jamaah tidak ditemukan';return;}
   document.getElementById('nama').textContent = m.nama;
   document.getElementById('regu').textContent = m.regu;
-  document.getElementById('ava').textContent = m.nama.replace(/^(H\.|Hj\.)\s*/,'').split(' ').slice(0,2).map(x=>x[0]).join('');
+  const ava = document.getElementById('ava');
+  if (m.foto) { ava.innerHTML = '<img src="' + m.foto + '" alt="foto jamaah">'; }
+  else ava.textContent = m.nama.replace(/^(H\.|Hj\.)\s*/,'').split(' ').slice(0,2).map(x=>x[0]).join('');
   if(!m.punya_hp) document.getElementById('tagBle').innerHTML = '<span class="tag-ble">⌚ Pengguna Gelang BLE — tombol di bawah untuk pendamping</span>';
   document.getElementById('info').innerHTML = `
     <div><b>Paspor</b>${m.paspor||'-'}</div><div><b>Usia</b>${m.umur||'-'} th</div>
