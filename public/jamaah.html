@@ -6,6 +6,8 @@
 <title>Kartu Jamaah — IPHI TAMBAKROMO</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"/>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <style>
 :root{--hijau:#0B5D3B;--emas:#B48A2F;--merah:#B4232A}
 *{box-sizing:border-box;margin:0;font-family:system-ui,'Segoe UI',sans-serif}
@@ -54,12 +56,18 @@ dialog#dlgLat select,dialog#dlgLat input{width:100%;padding:10px;border:1px soli
   </div>
   <div class="badan">
     <div id="qr"></div>
+    <div class="multilingual" style="font-size:10px;color:#4A5B52;line-height:1.5;margin:4px 0 8px;text-align:center">
+      <div><b>Jika terpisah dari rombongan, scan QR ini</b></div>
+      <div style="opacity:.85">If separated from your group, scan this QR code</div>
+      <div dir="rtl" style="opacity:.9;font-size:11px">إذا انفصلت عن مجموعة، امسح رمز QR هذا</div>
+    </div>
     <div class="info" id="info"></div>
     <div class="aksi">
       <button class="bsaya" onclick="sayaDiSini()"><i class="fas fa-location-dot"></i> Saya di sini (check-in)</button>
       <button class="bsos" onclick="sos()"><i class="fas fa-triangle-exclamation"></i> SOS — AKU TERPISAH!</button>
       <button class="bsaya" style="background:#0B5D3B" onclick="kirimPosisiWA()"><i class="fab fa-whatsapp"></i> Kirim Posisi Saya Sekarang via WA</button>
-      <button class="bwa" onclick="window.print()"><i class="fas fa-print"></i> 🖨️ Cetak Kartu Ini</button>
+      <button class="bwa" onclick="unduhPDF()"><i class="fas fa-file-pdf"></i> 📄 Unduh PDF (½ A4)</button>
+      <button class="bwa" onclick="window.print()"><i class="fas fa-print"></i> 🖨️ Cetak</button>
     </div>
     <div class="hasil" id="hasil"></div>
     
@@ -117,6 +125,30 @@ function kirim(path, lat, lng, metode){
 }
 function sayaDiSini(){ validasiGPS((lat,lng)=>kirim('/api/checkin',lat,lng,'kartu-jamaah')); }
 function sos(){ validasiGPS((lat,lng)=>kirim('/api/sos',lat,lng,'sos')); }
+/* ---- Ekspor PDF kartu (per jamaah, 1 halaman / ½ A4) ---- */
+async function unduhPDF(){
+  const kartu = document.querySelector('.kartu');
+  if(!kartu){ alert('Kartu belum dimuat'); return; }
+  if(typeof html2canvas==='undefined' || typeof window.jspdf==='undefined'){ alert('Library PDF belum termuat (butuh internet). Coba lagi / hardware refresh.'); return; }
+  const btn = event.target; const lbl = btn.innerHTML; btn.textContent = '⏳ Membuat PDF…'; btn.disabled = true;
+  try {
+    const canvas = await html2canvas(kartu, { scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false });
+    const img = canvas.toDataURL('image/jpeg', 0.93);
+    const { jsPDF } = window.jspdf;
+    // Halaman ½ A4 (A5 portrait): 148 × 210 mm — 1 kartu per halaman
+    const pageW = 148, pageH = 210, m = 6;
+    const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: [pageW, pageH] });
+    const maxW = pageW - m*2, maxH = pageH - m*2;
+    const ratio = Math.min(maxW / canvas.width, maxH / canvas.height);
+    const drawW = canvas.width * ratio, drawH = canvas.height * ratio;
+    pdf.addImage(img, 'JPEG', (pageW - drawW)/2, (pageH - drawH)/2, drawW, drawH);
+    pdf.save('kartu-' + (document.getElementById('nama').textContent || 'jamaah') + '.pdf');
+    btn.innerHTML = lbl; btn.disabled = false;
+  } catch(e){
+    btn.innerHTML = lbl; btn.disabled = false;
+    alert('Gagal membuat PDF: ' + e.message);
+  }
+}
 function kirimPosisiWA(){
   /* OTOMATIS: posisi GPS saat ini + peta, sekali kirim */
   posisiLalu((lat,lng)=>{

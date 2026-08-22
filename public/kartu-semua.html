@@ -87,7 +87,11 @@ if (!SESI || (SESI.peran!=='admin' && SESI.peran!=='ketrom')){
         </div>
         <div class="qrblok">
           <div class="qr" id="qr-${m.id}"></div>
-          <div class="qrteks">Jika terpisah dari rombongan,<br>SCAN kode ini atau tunjukkan kartu<br>kepada petugas / polisi haji<br><b>posisi terakhir pemilik kartu</b></div>
+          <div class="qrteks">
+            <b>Jika terpisah dari rombongan, scan QR ini</b><br>
+            <span style="opacity:.85">If separated from your group,<br>scan this QR code</span><br>
+            <span dir="rtl" style="opacity:.9;font-size:3.4mm;font-weight:700">إذا انفصلت عن المجموعة، امسح رمز QR هذا</span>
+          </div>
         </div>
         <div class="sos">🆘 DARURAT — TEKAN "SOS" DI KARTU DIGITAL · HUBUNGI KETUA REGU</div>
       </div>`).join('');
