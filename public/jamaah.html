@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kartu Jamaah — SISTEM TAMBAKROMO</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+:root{--hijau:#0B5D3B;--emas:#B48A2F;--merah:#B4232A}
+*{box-sizing:border-box;margin:0;font-family:system-ui,'Segoe UI',sans-serif}
+body{background:#EEF3F0;display:flex;justify-content:center;padding:18px}
+.kartu{background:#fff;border-radius:18px;box-shadow:0 10px 34px rgba(15,40,30,.16);max-width:380px;width:100%;overflow:hidden}
+.kpala{background:linear-gradient(120deg,var(--hijau),#12855A);color:#fff;padding:16px;text-align:center}
+.kpala h1{font-size:16px}.kpala small{opacity:.85}
+.ava{width:64px;height:64px;border-radius:50%;background:#fff;color:var(--hijau);font-weight:800;font-size:22px;display:flex;align-items:center;justify-content:center;margin:0 auto 8px;border:3px solid #ffffff88}
+.badan{padding:16px;text-align:center}
+#qr{display:flex;justify-content:center;margin:10px 0}
+.info{display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12px;text-align:left;margin:10px 0}
+.info div{background:#F4F8F5;border:1px solid #DCE7E0;border-radius:9px;padding:8px}
+.info b{display:block;font-size:10px;color:#5A6B62;text-transform:uppercase;letter-spacing:.4px}
+.aksi{display:flex;flex-direction:column;gap:9px;margin-top:12px}
+button{border:none;border-radius:12px;padding:14px;font-size:14.5px;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px}
+.bsaya{background:var(--hijau);color:#fff}
+.bsos{background:var(--merah);color:#fff;animation:den 1.6s infinite}
+@keyframes den{50%{box-shadow:0 0 0 7px rgba(180,35,42,.15)}}
+.bwa{background:#EDF1EF;color:#0B5D3B}
+.hasil{margin-top:10px;font-size:12.5px;font-weight:700;color:var(--hijau);min-height:18px}
+.kaki{background:#F4F8F5;font-size:10px;color:#5A6B62;padding:10px;text-align:center;line-height:1.6}
+.tag-ble{display:inline-block;background:#F3EEDE;color:#7C5E14;font-size:11px;font-weight:800;border-radius:999px;padding:4px 10px;margin-top:6px}
+</style>
+</head>
+<body>
+<div class="kartu">
+  <div class="kpala"><div style="font-size:10px;letter-spacing:3px;font-weight:800;opacity:.85;margin-bottom:8px">SISTEM TAMBAKROMO</div>
+    <div class="ava" id="ava">--</div>
+    <h1 id="nama">Memuat…</h1>
+    <small id="regu">—</small>
+    <div id="tagBle"></div>
+  </div>
+  <div class="badan">
+    <div id="qr"></div>
+    <div class="info" id="info"></div>
+    <div class="aksi">
+      <button class="bsaya" onclick="sayaDiSini()"><i class="fas fa-location-dot"></i> Saya di sini (check-in)</button>
+      <button class="bsos" onclick="sos()"><i class="fas fa-triangle-exclamation"></i> SOS — AKU TERPISAH!</button>
+      <button class="bwa" onclick="bagikanWA()"><i class="fab fa-whatsapp"></i> Bagikan Live Location (WA)</button>
+    </div>
+    <div class="hasil" id="hasil"></div>
+  </div>
+  <div class="kaki">Kartu Keselamatan Jamaah — <b>SISTEM TAMBAKROMO</b> · Tracking Amanah Mengawal Barisan · Awasi Kendali Rombongan · Optimalisasi Manajemen Operasional · tunjukkan QR ini kepada ketua regu · data lokasi hanya dikirim saat tombol ditekan</div>
+</div>
+<script>
+const id = new URLSearchParams(location.search).get('id') || 'jm01';
+async function init(){
+  const r = await fetch('/api/state'); const d = await r.json();
+  const m = d.jamaah.find(x=>x.id===id); if(!m){document.getElementById('nama').textContent='Jamaah tidak ditemukan';return;}
+  document.getElementById('nama').textContent = m.nama;
+  document.getElementById('regu').textContent = m.regu;
+  document.getElementById('ava').textContent = m.nama.replace(/^(H\.|Hj\.)\s*/,'').split(' ').slice(0,2).map(x=>x[0]).join('');
+  if(!m.punya_hp) document.getElementById('tagBle').innerHTML = '<span class="tag-ble">⌚ Pengguna Gelang BLE — tombol di bawah untuk pendamping</span>';
+  document.getElementById('info').innerHTML = `
+    <div><b>Paspor</b>${m.paspor||'-'}</div><div><b>Usia</b>${m.umur||'-'} th</div>
+    <div><b>Hotel</b>${m.hotel||'-'}</div><div><b>Zona terakhir</b>${m.zona}</div>
+    ${m.catatan?`<div style="grid-column:1/3"><b>Catatan</b>${m.catatan}</div>`:''}`;
+  new QRCode(document.getElementById('qr'), { text: location.href, width: 128, height: 128, correctLevel: QRCode.CorrectLevel.M });
+}
+async function kirim(path, lat, lng, metode){
+  const r = await fetch(path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jamaahId:id,lat,lng,metode})});
+  const d = await r.json();
+  document.getElementById('hasil').textContent = d.ok ? '✅ Terkirim — ketua regu telah diberi tahu' : '❌ Gagal mengirim';
+}
+function posisiLalu(cb){
+  if(navigator.geolocation) navigator.geolocation.getCurrentPosition(p=>cb(p.coords.latitude,p.coords.longitude),()=>cb(21.4225,39.8262),{enableHighAccuracy:true,timeout:4000});
+  else cb(21.4225,39.8262);
+}
+function sayaDiSini(){ posisiLalu((lat,lng)=>kirim('/api/checkin',lat,lng,'kartu-jamaah')); }
+function sos(){ posisiLalu((lat,lng)=>kirim('/api/sos',lat,lng)); }
+function bagikanWA(){
+  const teks = encodeURIComponent('[SIJAMA] Live location saya 8 jam ke depan (ketua regu dapat memantau):');
+  window.open('https://wa.me/?text='+teks,'_blank');
+  alert('Setelah WhatsApp terbuka, lampirkan "Lokasi Langsung/Live Location" melalui ikon klip → Lokasi.');
+}
+init();
+</script>
+</body>
+</html>

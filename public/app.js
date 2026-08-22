@@ -1,0 +1,139 @@
+/* SIJAMA dashboard — polling /api/state tiap 3 detik (realtime ringan tanpa WebSocket) */
+let peta, marker = {}, lingkaran = [], state = null, simTimer = null, dlgMode = '';
+
+async function seed() { await fetch('/api/seed', { method: 'POST' }); }
+
+function init() {
+  peta = L.map('peta', { zoomControl: true }).setView([21.4190, 39.8550], 12);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' }).addTo(peta);
+  dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
+  polling(); setInterval(polling, 3000);
+}
+
+async function polling() {
+  const r = await fetch('/api/state'); state = await r.json();
+  gambarZona(); gambarMarker(); renderDaftar(); renderKejadian(); renderStat();
+  if (!dlg.open) isiDialog();
+}
+
+function gambarZona() {
+  if (lingkaran.length) return;
+  state.zona.forEach(z => {
+    const c = L.circle([z.lat, z.lng], { radius: z.radius, color: z.warna, weight: 2, fillOpacity: 0.08 }).addTo(peta);
+    c.bindTooltip(z.nama, { permanent: true, direction: 'center', className: 'lbl-zona' });
+    lingkaran.push(c);
+  });
+  document.getElementById('legenda').innerHTML =
+    '<div><i style="background:#B4232A"></i>Masjidil Haram</div><div><i style="background:#12855A"></i>Mina</div>' +
+    '<div><i style="background:#B48A2F"></i>Arafah</div><div><i style="background:#4338CA"></i>Muzdalifah</div>' +
+    '<div><i style="background:#0E7490"></i>Hotel</div><div style="margin-top:4px">🟢 ber-HP (Fase 2) · 🟡 gelang BLE (Fase 3)</div>';
+}
+
+const ikonPin = (warna, emoji) => L.divIcon({
+  html: `<div style="width:30px;height:30px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:${warna};border:2.5px solid #fff;box-shadow:0 3px 8px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center"><span style="transform:rotate(45deg);font-size:13px">${emoji}</span></div>`,
+  className: '', iconSize: [30, 30], iconAnchor: [15, 30], popupAnchor: [0, -28]
+});
+
+function gambarMarker() {
+  state.jamaah.forEach(m => {
+    if (!m.posisi) return;
+    const warna = m.punya_hp ? '#12855A' : '#B48A2F';
+    const emoji = sumberEmoji(m.posisi.sumber);
+    const popup = `<b>${m.nama}</b><br><small>${m.punya_hp ? '📱 ber-HP' : '⌚ gelang BLE ' + (m.beacon_id || '')}<br>Sumber: ${m.posisi.sumber} · ${new Date(m.posisi.waktu).toLocaleTimeString('id-ID')}<br>Zona: <b>${m.zona}</b><br><a href="jamaah.html?id=${m.id}" target="_blank">buka kartu 🪪</a></small>`;
+    if (marker[m.id]) { marker[m.id].setLatLng([m.posisi.lat, m.posisi.lng]); marker[m.id].setPopupContent(popup); }
+    else marker[m.id] = L.marker([m.posisi.lat, m.posisi.lng], { icon: ikonPin(warna, emoji) }).addTo(peta).bindPopup(popup);
+  });
+}
+const sumberEmoji = s => s === 'sos' ? '🆘' : s === 'ble' ? '⌚' : s === 'checkin' ? '✅' : '📱';
+
+function renderStat() {
+  const s = state.stat;
+  document.getElementById('stat').innerHTML =
+    `<span>${s.total} jamaah</span><span>${s.diZonaBenar} di zona</span><span>${s.ble} gelang BLE</span>` +
+    (s.sosAktif ? `<span class="sos-on">🆘 ${s.sosAktif} SOS AKTIF</span>` : '');
+}
+
+function renderDaftar() {
+  const el = document.getElementById('daftar');
+  el.innerHTML = state.jamaah.map(m => {
+    const sosBaru = state.kejadian.some(k => k.jamaah_id === m.id && k.tipe === 'sos' && Date.now() - new Date(k.waktu) < 15 * 60000);
+    const zonaCls = m.zona === 'di luar zona' || !m.posisi ? 'c-luar' : 'c-ok';
+    const menit = m.posisi ? Math.max(0, Math.round((Date.now() - new Date(m.posisi.waktu)) / 60000)) : null;
+    return `<div class="jm ${sosBaru ? 'sos' : ''} zona-${m.zona} ${m.punya_hp ? '' : 'ble'}" onclick="fokus('${m.id}')">
+      <div class="ava">${inisial(m.nama)}</div>
+      <div class="info"><b>${m.nama}</b>
+        <small>${m.punya_hp ? '📱' : '⌚ BLE'} · terakhir ${menit != null ? menit + ' mnt lalu (' + sumberEmoji(m.posisi.sumber) + ')' : 'belum ada'}</small></div>
+      <span class="chip ${zonaCls}">${m.zona}</span>
+    </div>`;
+  }).join('');
+}
+const inisial = n => n.replace(/^(H\.|Hj\.)\s*/, '').split(' ').slice(0, 2).map(x => x[0]).join('').toUpperCase();
+
+function renderKejadian() {
+  document.getElementById('kejadian').innerHTML = state.kejadian.slice(0, 25).map(k => {
+    const ikon = { sos: '🆘', masuk_zona: '🟢', keluar_zona: '🟠', checkin: '✅', ble_terlihat: '⌚' }[k.tipe] || '•';
+    return `<div class="kj">${ikon} <b>${k.nama || ''}</b> — ${k.keterangan}<br><small style="color:var(--abu)">${new Date(k.waktu).toLocaleTimeString('id-ID')}</small></div>`;
+  }).join('') || '<div style="font-size:11px;color:var(--abu)">Belum ada kejadian.</div>';
+}
+
+function fokus(id) {
+  const m = state.jamaah.find(x => x.id === id);
+  if (m && m.posisi) { peta.flyTo([m.posisi.lat, m.posisi.lng], 16, { duration: 0.8 }); if (marker[id]) marker[id].openPopup(); }
+}
+
+/* ---------- dialog check-in / SOS ---------- */
+function isiDialog() {
+  document.getElementById('dlgJamaah').innerHTML = state.jamaah.map(m => `<option value="${m.id}">${m.nama}</option>`).join('');
+  document.getElementById('dlgZona').innerHTML = state.zona.map(z => `<option value="${z.id}">${z.nama}</option>`).join('');
+}
+function bukaCheckin() { dlgMode = 'checkin'; document.getElementById('dlgJudul').textContent = '✅ Check-in Jamaah (Fase 1)'; document.getElementById('dlgZonaWrap').style.display = ''; document.getElementById('dlgOk').textContent = 'Check-in'; dlg.showModal(); }
+function bukaSOS() { dlgMode = 'sos'; document.getElementById('dlgJudul').textContent = '🆘 Simulasi SOS (Fase 1)'; document.getElementById('dlgZonaWrap').style.display = ''; document.getElementById('dlgOk').textContent = 'Kirim SOS'; dlg.showModal(); }
+document.getElementById('dlgOk').onclick = async () => {
+  const id = document.getElementById('dlgJamaah').value;
+  const z = state.zona.find(z => z.id === document.getElementById('dlgZona').value);
+  const lat = z.lat + (Math.random() - .5) * z.radius / 60000, lng = z.lng + (Math.random() - .5) * z.radius / 60000;
+  await fetch(`/api/${dlgMode}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jamaahId: id, lat, lng, metode: 'manual-ketua' }) });
+  dlg.close(); polling();
+};
+
+/* ---------- simulator Fase 2 (ping HP) + Fase 3 (gelang BLE) ---------- */
+const TUJUAN = {}; const langkah = {};
+function tujuanBaru() {
+  const z = state.zona[Math.floor(Math.random() * state.zona.length)];
+  TUJUAN.z = z; TUJUAN.lat = z.lat + (Math.random() - .5) * z.radius / 70000; TUJUAN.lng = z.lng + (Math.random() - .5) * z.radius / 70000;
+}
+async function toggleSim() {
+  if (simTimer) { clearInterval(simTimer); simTimer = null; document.getElementById('btnSim').textContent = '▶ Jalankan Simulasi'; return; }
+  document.getElementById('btnSim').textContent = '⏸ Hentikan Simulasi';
+  tujuanBaru();
+  simTimer = setInterval(tikSimulasi, 3000); tikSimulasi();
+}
+async function tikSimulasi() {
+  const berHP = state.jamaah.filter(m => m.punya_hp);
+  const gelang = state.jamaah.filter(m => !m.punya_hp);
+  for (const m of berHP) {
+    const p = m.posisi || { lat: 21.4265, lng: 39.8187 };
+    if (!langkah[m.id]) langkah[m.id] = { lat: (TUJUAN.lat - p.lat) / 12 + (Math.random() - .5) * 3e-4, lng: (TUJUAN.lng - p.lng) / 12 + (Math.random() - .5) * 3e-4 };
+    const lat = p.lat + langkah[m.id].lat, lng = p.lng + langkah[m.id].lng;
+    await fetch('/api/ping', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jamaahId: m.id, lat, lng, akurasi: 15 + Math.round(Math.random() * 25) }) });
+  }
+  // Fase 3: gelang terdeteksi bila radar (HP jamaah pertama) berada <250 m — simulasi jangkauan BLE kerumunan
+  if (gelang.length && berHP.length) {
+    const radar = berHP[0], rp = radar.posisi;
+    if (rp) for (const g of gelang) {
+      const d = Math.hypot(rp.lat - (g.posisi || rp).lat, (rp.lng - (g.posisi || rp).lng) * 1.0);
+      if (d < 0.0023) await fetch('/api/ble', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ beaconId: g.beacon_id, lat: rp.lat + (Math.random() - .5) * 5e-4, lng: rp.lng + (Math.random() - .5) * 5e-4 }) });
+    }
+  }
+  if (Math.random() < 0.06) tujuanBaru();
+  polling();
+}
+
+window.addEventListener('DOMContentLoaded', async () => { await seed(); init(); });
+
+/* ---- navigasi tab bawah (HP) ---- */
+function tabPeta(){ document.body.classList.remove('tampil-panel');
+  document.getElementById('tabPetaBtn').classList.add('on'); document.getElementById('tabPanelBtn').classList.remove('on');
+  setTimeout(()=>{ if (peta) peta.invalidateSize(); }, 60); }
+function tabPanel(){ document.body.classList.add('tampil-panel');
+  document.getElementById('tabPetaBtn').classList.remove('on'); document.getElementById('tabPanelBtn').classList.add('on'); }

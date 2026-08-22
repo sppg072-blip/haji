@@ -1,0 +1,220 @@
+/* SIJAMA — Sistem Informasi & Keselamatan Jamaah
+   Worker: API JSON + aset statis. Geofence = jarak haversine terhadap zona lingkaran.
+   Fase 1: check-in/SOS/kartu · Fase 2: POST /api/ping (app jamaah) · Fase 3: POST /api/ble (gelang via radar HP) */
+
+const JSON_HDR = { 'content-type': 'application/json; charset=utf-8' };
+const j = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: JSON_HDR });
+
+function jarakM(aLat, aLng, bLat, bLng) {
+  const R = 6371000, rad = Math.PI / 180;
+  const dLat = (bLat - aLat) * rad, dLng = (bLng - aLng) * rad;
+  const x = Math.sin(dLat / 2) ** 2 + Math.cos(aLat * rad) * Math.cos(bLat * rad) * Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
+}
+const nowISO = () => new Date().toISOString();
+
+async function semuaJamaah(DB) {
+  const { results } = await DB.prepare('SELECT * FROM jamaah ORDER BY nama').all();
+  return results || [];
+}
+async function zona(DB) {
+  const { results } = await DB.prepare('SELECT * FROM zona').all();
+  return results || [];
+}
+function zonaTerdekat(zonas, lat, lng) {
+  let terbaik = null;
+  for (const z of zonas) {
+    const d = jarakM(lat, lng, z.lat, z.lng);
+    if (d <= z.radius && (!terbaik || d < terbaik.jarak)) terbaik = { zona: z.nama, jarak: Math.round(d) };
+  }
+  return terbaik; // null = di luar semua zona
+}
+
+async function catatPosisiKejadian(DB, jamaahId, lat, lng, sumber, akurasi) {
+  const t = nowISO();
+  await DB.prepare('INSERT INTO posisi (jamaah_id, lat, lng, akurasi, sumber, waktu) VALUES (?,?,?,?,?,?)')
+    .bind(jamaahId, lat, lng, akurasi || null, sumber, t).run();
+  const zonas = await zona(DB);
+  const zt = zonaTerdekat(zonas, lat, lng);
+  const zonaSekarang = zt ? zt.zona : null;
+  // kejadian geofence: bandingkan zona terakhir dari posisi sebelumnya
+  const prev = await DB.prepare(
+    `SELECT p.lat, p.lng FROM posisi p WHERE p.jamaah_id=? AND p.id < (SELECT MAX(id) FROM posisi WHERE jamaah_id=?) ORDER BY p.id DESC LIMIT 1`
+  ).bind(jamaahId, jamaahId).first();
+  let zonaSebelum = null;
+  if (prev) { const pz = zonaTerdekat(zonas, prev.lat, prev.lng); zonaSebelum = pz ? pz.zona : null; }
+  const kejadian = [];
+  if (sumber === 'sos') kejadian.push(['sos', zonaSekarang, 'Tombol SOS ditekan jamaah']);
+  if (sumber === 'checkin') kejadian.push(['checkin', zonaSekarang, `Check-in${zt ? ' — ' + zonaSekarang : ' (di luar zona)'}`]);
+  if (zonaSekarang && zonaSekarang !== zonaSebelum) kejadian.push(['masuk_zona', zonaSekarang, `Masuk zona ${zonaSekarang}`]);
+  else if (!zonaSekarang && zonaSebelum) kejadian.push(['keluar_zona', zonaSebelum, `Keluar dari zona ${zonaSebelum}`]);
+  if (sumber === 'ble') kejadian.push(['ble_terlihat', zonaSekarang, `Gelang terdeteksi radar HP${zt ? ' — ' + zonaSekarang : ''}`]);
+  for (const k of kejadian) {
+    await DB.prepare('INSERT INTO kejadian (jamaah_id, tipe, zona, keterangan, waktu) VALUES (?,?,?,?,?)')
+      .bind(jamaahId, k[0], k[1], k[2], t).run();
+  }
+  return { zonaSekarang, kejadian };
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const path = url.pathname;
+    const DB = env.DB;
+    if (!path.startsWith('/api/')) return env.ASSETS.fetch(request);
+
+    /* ---------- SEED (idempoten) ---------- */
+    if (path === '/api/seed' && request.method === 'POST') {
+      const ada = await DB.prepare('SELECT COUNT(*) c FROM jamaah').first();
+      if (ada && ada.c > 0) return j({ ok: true, pesan: 'data sudah ada', jumlah: ada.c });
+      const zonaSeed = [
+        ['z_haram', 'Masjidil Haram', 21.42251, 39.82616, 450, '#B4232A'],
+        ['z_mina', 'Mina (Area Tenda)', 21.41333, 39.89389, 1500, '#12855A'],
+        ['z_arafah', 'Padang Arafah', 21.35486, 39.98413, 2200, '#B48A2F'],
+        ['z_muzd', 'Muzdalifah', 21.38763, 39.94142, 1500, '#4338CA'],
+        ['z_hotel', 'Hotel (Markas Regu)', 21.42650, 39.81870, 250, '#0E7490'],
+      ];
+      const jamaahSeed = [
+        ['jm01', 'H. Ahmad Syaifuddin', 'X1189421', '0812-3100-101', 67, 'Regu 1 – Wisata Iman', 'Hotel Al-Safa', 1, null, 'Ketua Regu (pembimbing pendamping)'],
+        ['jm02', 'Hj. Aminah Nurdiyanti', 'X1189422', '0812-3100-102', 63, 'Regu 1 – Wisata Iman', 'Hotel Al-Safa', 0, 'FSC-A172', 'Lansia, tidak bawa smartphone — GELANG BLE'],
+        ['jm03', 'H. Bambang Sutrisno', 'X1189423', '0812-3100-103', 58, 'Regu 1 – Wisata Iman', 'Hotel Al-Safa', 1, null, null],
+        ['jm04', 'Hj. Chodijah Maulana', 'X1189424', '0812-3100-104', 71, 'Regu 1 – Wisata Iman', 'Hotel Al-Safa', 0, 'FSC-A188', 'Lansia, kursi roda — GELANG BLE'],
+        ['jm05', 'H. Daud Rakhman', 'X1189425', '0812-3100-105', 61, 'Regu 1 – Wisata Iman', 'Hotel Al-Safa', 1, null, null],
+        ['jm06', 'Hj. Fatimah Az-Zahra', 'X1189426', '0812-3100-106', 66, 'Regu 1 – Wisata Iman', 'Hotel Al-Safa', 1, null, null],
+        ['jm07', 'H. Ganjar Prakoso', 'X1189427', '0812-3100-107', 59, 'Regu 1 – Wisata Iman', 'Hotel Al-Safa', 1, null, null],
+        ['jm08', 'Hj. Hasanah Budiyarti', 'X1189428', '0812-3100-108', 74, 'Regu 1 – Wisata Iman', 'Hotel Al-Safa', 0, 'FSC-A201', 'Lansia — GELANG BLE'],
+        ['jm09', 'H. Irfan Hakim', 'X1189429', '0812-3100-109', 55, 'Regu 1 – Wisata Iman', 'Hotel Al-Safa', 1, null, null],
+        ['jm10', 'Hj. Jasmin Rahmawati', 'X1189430', '0812-3100-110', 62, 'Regu 1 – Wisata Iman', 'Hotel Al-Safa', 1, null, null],
+      ];
+      for (const z of zonaSeed) await DB.prepare('INSERT INTO zona VALUES (?,?,?,?,?,?)').bind(...z).run();
+      for (const m of jamaahSeed) await DB.prepare('INSERT INTO jamaah VALUES (?,?,?,?,?,?,?,?,?,?)').bind(...m).run();
+      // posisi awal: semua di hotel
+      for (const m of jamaahSeed) {
+        const lat = 21.4265 + (Math.random() - 0.5) * 0.002, lng = 39.8187 + (Math.random() - 0.5) * 0.002;
+        await catatPosisiKejadian(DB, m[0], lat, lng, 'checkin', 15);
+      }
+      return j({ ok: true, zona: zonaSeed.length, jamaah: jamaahSeed.length });
+    }
+
+    /* ---------- STATE (dashboard polling) ---------- */
+    if (path === '/api/state') {
+      const ms = await semuaJamaah(DB), zs = await zona(DB);
+      const posisi = {};
+      (await DB.prepare('SELECT p.* FROM posisi p JOIN (SELECT jamaah_id, MAX(id) mid FROM posisi GROUP BY jamaah_id) t ON p.id=t.mid').all()).results
+        .forEach(p => { posisi[p.jamaah_id] = p; });
+      const kej = (await DB.prepare('SELECT k.*, j.nama FROM kejadian k LEFT JOIN jamaah j ON j.id=k.jamaah_id ORDER BY k.id DESC LIMIT 40').all()).results || [];
+      const state = ms.map(m => {
+        const p = posisi[m.id] || null;
+        const zt = p ? zonaTerdekat(zs, p.lat, p.lng) : null;
+        return {
+          ...m, punya_hp: !!m.punya_hp,
+          posisi: p ? { lat: p.lat, lng: p.lng, sumber: p.sumber, waktu: p.waktu } : null,
+          zona: zt ? zt.zona : (p ? 'di luar zona' : 'belum ada data'),
+        };
+      });
+      const stat = {
+        total: ms.length,
+        diZonaBenar: state.filter(s => s.posisi && s.zona !== 'di luar zona').length,
+        ble: ms.filter(m => !m.punya_hp).length,
+        sosAktif: kej.filter(k => k.tipe === 'sos' && Date.now() - new Date(k.waktu) < 15 * 60000).length,
+      };
+      return j({ jamaah: state, zona: zs, kejadian: kej, stat });
+    }
+
+    /* ---------- FASE 2: ping lokasi dari aplikasi jamaah ---------- */
+    if (path === '/api/ping' && request.method === 'POST') {
+      const b = await request.json();
+      if (!b || !b.jamaahId || !Number.isFinite(b.lat) || !Number.isFinite(b.lng)) return j({ ok: false, error: 'data tidak lengkap' }, 400);
+      const r = await catatPosisiKejadian(DB, b.jamaahId, b.lat, b.lng, 'ping', b.akurasi || 20);
+      return j({ ok: true, ...r });
+    }
+
+    /* ---------- FASE 3: gelang BLE terlihat radar HP ---------- */
+    if (path === '/api/ble' && request.method === 'POST') {
+      const b = await request.json();
+      if (!b || !b.beaconId) return j({ ok: false }, 400);
+      const m = await DB.prepare('SELECT id FROM jamaah WHERE beacon_id=?').bind(b.beaconId).first();
+      if (!m) return j({ ok: false, error: 'beacon tidak terdaftar' }, 404);
+      const r = await catatPosisiKejadian(DB, m.id, b.lat, b.lng, 'ble', 60);
+      return j({ ok: true, jamaahId: m.id, ...r });
+    }
+
+    /* ---------- FASE 1: check-in & SOS ---------- */
+    if (path === '/api/checkin' && request.method === 'POST') {
+      const b = await request.json();
+      if (!b || !b.jamaahId) return j({ ok: false }, 400);
+      const lat = Number.isFinite(b.lat) ? b.lat : 21.4265, lng = Number.isFinite(b.lng) ? b.lng : 39.8187;
+      const r = await catatPosisiKejadian(DB, b.jamaahId, lat, lng, 'checkin', b.akurasi || 25);
+      return j({ ok: true, metode: b.metode || 'manual', ...r });
+    }
+    if (path === '/api/sos' && request.method === 'POST') {
+      const b = await request.json();
+      if (!b || !b.jamaahId) return j({ ok: false }, 400);
+      const lat = Number.isFinite(b.lat) ? b.lat : 21.4265, lng = Number.isFinite(b.lng) ? b.lng : 39.8187;
+      const r = await catatPosisiKejadian(DB, b.jamaahId, lat, lng, 'sos', 15);
+      return j({ ok: true, ...r });
+    }
+
+    /* ---------- ADMIN JAMAAH: tambah/ubah/hapus/impor (Fase 1) ---------- */
+    if (path === '/api/jamaah' && request.method === 'POST') {
+      const b = await request.json();
+      if (!b || !b.nama || !String(b.nama).trim()) return j({ ok: false, error: 'nama wajib diisi' }, 400);
+      const id = b.id || ('jm' + Date.now().toString(36));
+      await DB.prepare('INSERT INTO jamaah VALUES (?,?,?,?,?,?,?,?,?,?)')
+        .bind(id, String(b.nama).trim(), b.paspor || '', b.hp || '', Number(b.umur) || null,
+              b.regu || 'Regu 1 – Wisata Iman', b.hotel || '', b.punya_hp ? 1 : 0, b.beacon_id || '', b.catatan || '').run();
+      const h = await DB.prepare("SELECT * FROM zona WHERE nama LIKE 'Hotel%'").first();
+      if (h) await catatPosisiKejadian(DB, id, h.lat + (Math.random() - .5) * 0.002, h.lng + (Math.random() - .5) * 0.002, 'checkin', 25);
+      return j({ ok: true, id });
+    }
+    if (path.startsWith('/api/jamaah/') && request.method === 'PUT') {
+      const id = decodeURIComponent(path.split('/')[3]);
+      const b = await request.json();
+      const ada = await DB.prepare('SELECT id FROM jamaah WHERE id=?').bind(id).first();
+      if (!ada) return j({ ok: false, error: 'jamaah tidak ditemukan' }, 404);
+      await DB.prepare('UPDATE jamaah SET nama=?, paspor=?, hp=?, umur=?, regu=?, hotel=?, punya_hp=?, beacon_id=?, catatan=? WHERE id=?')
+        .bind(String(b.nama || '').trim() || 'Tanpa Nama', b.paspor || '', b.hp || '', Number(b.umur) || null,
+              b.regu || '', b.hotel || '', b.punya_hp ? 1 : 0, b.beacon_id || '', b.catatan || '', id).run();
+      return j({ ok: true });
+    }
+    if (path.startsWith('/api/jamaah/') && request.method === 'DELETE') {
+      const id = decodeURIComponent(path.split('/')[3]);
+      await DB.batch([
+        DB.prepare('DELETE FROM jamaah WHERE id=?').bind(id),
+        DB.prepare('DELETE FROM posisi WHERE jamaah_id=?').bind(id),
+        DB.prepare('DELETE FROM kejadian WHERE jamaah_id=?').bind(id),
+      ]);
+      return j({ ok: true });
+    }
+    if (path === '/api/jamaah/import' && request.method === 'POST') {
+      const b = await request.json();
+      const baris = (b && b.rows) || [];
+      if (!baris.length) return j({ ok: false, error: 'tidak ada baris' }, 400);
+      const h = await DB.prepare("SELECT * FROM zona WHERE nama LIKE 'Hotel%'").first();
+      let sukses = 0, gagal = [];
+      for (let i = 0; i < baris.length; i++) {
+        const r = baris[i] || [];
+        const nama = String(r[0] || '').trim();
+        if (!nama) { gagal.push('baris ' + (i + 1) + ': nama kosong'); continue; }
+        const id = 'jm' + Date.now().toString(36) + i;
+        const punyaHP = /^(ya|hp|1|true)$/i.test(String(r[4] == null ? 'ya' : r[4]));
+        await DB.prepare('INSERT INTO jamaah VALUES (?,?,?,?,?,?,?,?,?,?)')
+          .bind(id, nama, String(r[1] || '').trim(), String(r[2] || '').trim(), Number(r[3]) || null,
+                b.regu || 'Regu 1 – Wisata Iman', b.hotel || '', punyaHP ? 1 : 0, String(r[5] || '').trim(), String(r[6] || '').trim()).run();
+        if (h) await catatPosisiKejadian(DB, id, h.lat + (Math.random() - .5) * 0.002, h.lng + (Math.random() - .5) * 0.002, 'checkin', 25);
+        sukses++;
+      }
+      return j({ ok: true, sukses, gagal });
+    }
+
+    /* ---------- reset (demo) ---------- */
+    if (path === '/api/reset' && request.method === 'POST') {
+      await DB.batch([
+        DB.prepare('DELETE FROM posisi'), DB.prepare('DELETE FROM kejadian'), DB.prepare('DELETE FROM jamaah'), DB.prepare('DELETE FROM zona'),
+      ]);
+      return j({ ok: true });
+    }
+
+    return j({ error: 'tidak dikenal' }, 404);
+  },
+};

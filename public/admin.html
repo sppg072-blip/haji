@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kelola Jamaah — SISTEM TAMBAKROMO</title>
+<style>
+:root{--hijau:#0B5D3B;--hijau2:#12855A;--emas:#B48A2F;--merah:#B4232A;--bg:#F4F7F5;--garis:#D8E2DC;--abu:#5A6B62}
+*{box-sizing:border-box;margin:0;font-family:system-ui,'Segoe UI',sans-serif}
+body{background:var(--bg);color:#1F2A25;padding:16px}
+header{display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+h1{font-size:17px;color:var(--hijau)}
+a{color:var(--hijau)}
+.panduan{background:#fff;border:1px solid var(--garis);border-left:5px solid var(--emas);border-radius:12px;padding:12px 14px;margin-bottom:12px;font-size:12.5px;line-height:1.7}
+.panduan b{color:var(--hijau)}
+.kotak{background:#fff;border:1px solid var(--garis);border-radius:14px;padding:14px}
+.baris-tombol{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+button{cursor:pointer;border:none;border-radius:10px;padding:9px 13px;font-size:12.5px;font-weight:700}
+.b1{background:var(--hijau);color:#fff}.b2{background:#E8F1EC;color:var(--hijau)}.b3{background:var(--merah);color:#fff}.b-abu{background:#EDF1EF;color:var(--abu)}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th{background:var(--hijau);color:#fff;text-align:left;padding:8px;font-size:10.5px;text-transform:uppercase}
+td{padding:8px;border-bottom:1px solid var(--garis);vertical-align:top}
+tr:hover td{background:#F6FAF7}
+.chip{font-size:9.5px;font-weight:800;border-radius:999px;padding:3px 8px}
+.c-hp{background:#E9F7EF;color:#196A3D}.c-ble{background:#F3EEDE;color:#7C5E14}
+dialog{border:none;border-radius:14px;padding:20px;width:min(460px,94vw)}
+dialog::backdrop{background:rgba(10,25,18,.55)}
+label{font-size:11px;font-weight:700;color:var(--abu);display:block;margin-top:8px}
+input,select,textarea{width:100%;padding:9px;border:1px solid var(--garis);border-radius:9px;font-size:13px;margin-top:3px;font-family:inherit}
+textarea{min-height:140px;font-family:monospace;font-size:11.5px}
+.kolom2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.hasil{margin-top:10px;font-size:12.5px;font-weight:700;color:var(--hijau);white-space:pre-wrap}
+small{color:var(--abu)}
+@media(max-width:560px){.kolom2{grid-template-columns:1fr}th,td{font-size:10.5px;padding:6px}header{flex-direction:column;align-items:flex-start;gap:6px}body{padding:10px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>🛂 Kelola Jamaah <small style="font-size:10.5px;color:#5A6B62">SISTEM TAMBAKROMO</small></h1>
+  <span style="margin-left:auto"><a href="index.html">← Dashboard Ketua Regu</a></span>
+</header>
+
+<div class="panduan">
+  <b>Cara pakai singkat (3 peran):</b><br>
+  ① <b>Admin travel</b> (halaman ini) — masukkan data jamaah <i>sebelum keberangkatan</i>: tambah satu-satu lewat formulir, atau <b>tempel langsung dari Excel</b>. Bagikan tautan kartu (🪪) ke masing-masing jamaah via WhatsApp.<br>
+  ② <b>Ketua regu</b> (dashboard) — memantau peta &amp; kejadian, melakukan check-in manual, menerima SOS.<br>
+  ③ <b>Jamaah</b> (kartu digital) — cukup menekan <i>"Saya di sini"</i> saat diminta, atau <i>SOS</i> bila terpisah. Jamaah lansia ber-gelang ⌚ tidak perlu melakukan apa pun.
+</div>
+
+<div class="kotak">
+  <div class="baris-tombol">
+    <button class="b1" onclick="bukaTambah()">＋ Tambah Jamaah</button>
+    <button class="b2" onclick="bukaImpor()">📋 Impor Tempel dari Excel</button>
+    <button class="b-abu" onclick="muat()">🔄 Segarkan</button>
+  </div>
+  <div style="overflow:auto"><table id="tabel">
+    <thead><tr><th>Nama</th><th>Paspor</th><th>Umur</th><th>Perangkat</th><th>Gelang/Beacon</th><th>Catatan</th><th>Aksi</th></tr></thead>
+    <tbody></tbody>
+  </table></div>
+  <div class="hasil" id="hasil"></div>
+</div>
+
+<dialog id="dlgForm">
+  <h3 id="fJudul" style="color:var(--hijau)">Tambah Jamaah</h3>
+  <label>Nama Lengkap (dengan gelar) *</label><input id="fNama" placeholder="Hj. Siti Aminah">
+  <div class="kolom2">
+    <div><label>No. Paspor</label><input id="fPaspor" placeholder="X1189431"></div>
+    <div><label>No. HP (WA)</label><input id="fHp" placeholder="0812-…"></div>
+    <div><label>Usia</label><input id="fUmur" type="number" placeholder="65"></div>
+    <div><label>Regu</label><input id="fRegu" placeholder="Regu 1 – Wisata Iman"></div>
+  </div>
+  <label>Hotel</label><input id="fHotel" placeholder="Hotel Al-Safa">
+  <label>Perangkat</label>
+  <select id="fHP"><option value="1">📱 Membawa smartphone aktif (Fase 2)</option><option value="0">⌚ Hanya gelang BLE — lansia (Fase 3)</option></select>
+  <div id="wrapBeacon"><label>ID Gelang Beacon (untuk lansia)</label><input id="fBeacon" placeholder="FSC-A215"></div>
+  <label>Catatan</label><input id="fCatatan" placeholder="kursi roda / penyakit / dll">
+  <div class="baris-tombol" style="justify-content:flex-end;margin-top:14px">
+    <button class="b-abu" onclick="dlgForm.close()">Batal</button>
+    <button class="b1" onclick="simpanForm()">Simpan</button>
+  </div>
+</dialog>
+
+<dialog id="dlgImpor">
+  <h3 style="color:var(--hijau)">📋 Impor Tempel dari Excel</h3>
+  <p style="font-size:12px;line-height:1.6;color:#33423B">Salin blok data dari Excel/Google Sheets (pilih sel lalu Ctrl+C), tempel di bawah. Urutan kolom:<br>
+  <b>Nama · Paspor · HP · Umur · Ber-HP (ya/tidak) · ID Gelang · Catatan</b><br>
+  <small>Kolom selain Nama boleh dikosongkan. Baris berprefix <code>#</code> diabaikan.</small></p>
+  <textarea id="impTeks" placeholder="H. Yusuf Mansur	X1189501	0812-3333	60	ya		—
+Hj. Rohmah Solehah	X1189502	0812-3334	72	tidak	FSC-A215	lansia, gelang BLE"></textarea>
+  <div class="kolom2">
+    <div><label>Regu (jika sama untuk semua)</label><input id="impRegu" placeholder="Regu 1 – Wisata Iman"></div>
+    <div><label>Hotel (jika sama)</label><input id="impHotel" placeholder="Hotel Al-Safa"></div>
+  </div>
+  <div class="baris-tombol" style="justify-content:flex-end;margin-top:14px">
+    <button class="b-abu" onclick="dlgImpor.close()">Batal</button>
+    <button class="b1" onclick="jalankanImpor()">Impor Sekarang</button>
+  </div>
+  <div class="hasil" id="impHasil"></div>
+</dialog>
+
+<script>
+let DATA = [];
+const dlgForm = document.getElementById('dlgForm'), dlgImpor = document.getElementById('dlgImpor');
+let editId = null;
+
+async function muat(){
+  const d = await (await fetch('/api/state')).json();
+  DATA = d.jamaah;
+  document.querySelector('#tabel tbody').innerHTML = DATA.map(m=>`
+    <tr>
+      <td><b>${m.nama}</b><br><small>${m.regu||''}</small></td>
+      <td>${m.paspor||'—'}</td><td>${m.umur||'—'}</td>
+      <td><span class="chip ${m.punya_hp?'c-hp':'c-ble'}">${m.punya_hp?'📱 ber-HP':'⌚ gelang BLE'}</span></td>
+      <td>${m.beacon_id||'—'}</td>
+      <td style="max-width:160px"><small>${m.catatan||'—'}</small></td>
+      <td style="white-space:nowrap">
+        <a href="jamaah.html?id=${m.id}" target="_blank" title="Buka kartu & salin tautan">🪪</a>
+        <a href="#" onclick="bukaEdit('${m.id}');return false" title="Ubah">✏️</a>
+        <a href="#" onclick="hapus('${m.id}','${m.nama.replace(/'/g,"\\'")}');return false" title="Hapus">🗑️</a>
+      </td>
+    </tr>`).join('');
+}
+
+function bukaTambah(){
+  editId=null; document.getElementById('fJudul').textContent='Tambah Jamaah';
+  ['fNama','fPaspor','fHp','fUmur','fBeacon','fCatatan'].forEach(i=>document.getElementById(i).value='');
+  document.getElementById('fRegu').value='Regu 1 – Wisata Iman';
+  document.getElementById('fHotel').value='Hotel Al-Safa';
+  document.getElementById('fHP').value='1'; document.getElementById('wrapBeacon').style.display='none';
+  dlgForm.showModal();
+}
+function bukaEdit(id){
+  const m=DATA.find(x=>x.id===id); if(!m)return;
+  editId=id; document.getElementById('fJudul').textContent='Ubah: '+m.nama;
+  document.getElementById('fNama').value=m.nama; document.getElementById('fPaspor').value=m.paspor||'';
+  document.getElementById('fHp').value=m.hp||''; document.getElementById('fUmur').value=m.umur||'';
+  document.getElementById('fRegu').value=m.regu||''; document.getElementById('fHotel').value=m.hotel||'';
+  document.getElementById('fHP').value=m.punya_hp?'1':'0';
+  document.getElementById('fBeacon').value=m.beacon_id||''; document.getElementById('fCatatan').value=m.catatan||'';
+  document.getElementById('wrapBeacon').style.display=m.punya_hp?'none':'';
+  dlgForm.showModal();
+}
+document.getElementById('fHP').onchange=e=>document.getElementById('wrapBeacon').style.display=e.target.value==='1'?'none':'';
+
+async function simpanForm(){
+  const b={ nama:document.getElementById('fNama').value, paspor:document.getElementById('fPaspor').value,
+    hp:document.getElementById('fHp').value, umur:document.getElementById('fUmur').value,
+    regu:document.getElementById('fRegu').value, hotel:document.getElementById('fHotel').value,
+    punya_hp:document.getElementById('fHP').value==='1', beacon_id:document.getElementById('fBeacon').value,
+    catatan:document.getElementById('fCatatan').value };
+  if(!b.nama.trim()){ alert('Nama wajib diisi'); return; }
+  const r = editId
+    ? await fetch('/api/jamaah/'+editId,{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(b)})
+    : await fetch('/api/jamaah',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)});
+  const d = await r.json();
+  document.getElementById('hasil').textContent = d.ok ? (editId?'✅ Perubahan disimpan':'✅ Jamaah ditambahkan — posisi awal: hotel') : '❌ '+(d.error||'gagal');
+  dlgForm.close(); muat();
+}
+async function hapus(id,nama){
+  if(!confirm(`Hapus ${nama} beserta seluruh riwayat posisinya?`))return;
+  await fetch('/api/jamaah/'+id,{method:'DELETE'});
+  document.getElementById('hasil').textContent='🗑️ '+nama+' dihapus'; muat();
+}
+function bukaImpor(){ document.getElementById('impHasil').textContent=''; dlgImpor.showModal(); }
+async function jalankanImpor(){
+  const teks=document.getElementById('impTeks').value;
+  const rows=teks.split(/\r?\n/).map(l=>l.trim()).filter(l=>l&&!l.startsWith('#')).map(l=>l.split(/\t|;/).map(c=>c.trim()));
+  if(!rows.length){ document.getElementById('impHasil').textContent='❌ Tidak ada baris terbaca'; return; }
+  const r=await fetch('/api/jamaah/import',{method:'POST',headers:{'content-type':'application/json'},
+    body:JSON.stringify({rows,regu:document.getElementById('impRegu').value,hotel:document.getElementById('impHotel').value})});
+  const d=await r.json();
+  document.getElementById('impHasil').textContent = d.ok? `✅ ${d.sukses} jamaah diimpor${d.gagal.length?' · gagal: '+d.gagal.join('; '):''}` : '❌ '+d.error;
+  muat();
+}
+muat(); setInterval(muat, 5000);
+</script>
+</body>
+</html>

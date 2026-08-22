@@ -1,0 +1,12 @@
+name = "tambakromo"
+main = "worker.js"
+compatibility_date = "2026-08-11"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "tambakromo"
+database_id = "local-sijama"
