@@ -96,6 +96,13 @@ async function kolomAda(DB, tabel, kolom) {
   const { results } = await DB.prepare(`PRAGMA table_info(${tabel})`).all();
   return (results || []).some(c => c.name === kolom);
 }
+/* pastikan sebuah kolom ada di tabel (tambah bila skema lama belum punya) */
+async function pastikanKolom(DB, tabel, kolom, definisi) {
+  if (!(await kolomAda(DB, tabel, kolom))) {
+    try { await DB.prepare(`ALTER TABLE ${tabel} ADD COLUMN ${kolom} ${definisi}`).run(); }
+    catch (e) { console.error('migrasi gagal:', tabel + '.' + kolom, e && e.message); }
+  }
+}
 /* Migrasi D1 dari skema lama (4 tabel) ke skema baru (9 tabel) tanpa kehilangan data.
    CREATE TABLE IF NOT EXISTS tidak menambah kolom ke tabel yang sudah ada, jadi kita
    tambahkan kolom baru & ubah PRIMARY KEY zona secara eksplisit. */
@@ -126,10 +133,12 @@ async function migrasi(DB) {
   if (!(await kolomAda(DB, 'kejadian', 'ditangani'))) {
     try { await DB.prepare('ALTER TABLE kejadian ADD COLUMN ditangani INTEGER DEFAULT 0').run(); } catch (e) {}
   }
-  // sesi.lokasi (makkah | indonesia) — dukung tracking di kedua lokasi
-  if (!(await kolomAda(DB, 'sesi', 'lokasi'))) {
-    try { await DB.prepare("ALTER TABLE sesi ADD COLUMN lokasi TEXT DEFAULT 'makkah'").run(); } catch (e) {}
-  }
+  // sesi: lokasi (makkah | indonesia) & regu — dipakai /api/zone/init, /api/zone/track, /api/sesi
+  await pastikanKolom(DB, 'sesi', 'lokasi', "TEXT DEFAULT 'makkah'");
+  await pastikanKolom(DB, 'sesi', 'regu', "TEXT DEFAULT ''");
+  await pastikanKolom(DB, 'sesi', 'nama', 'TEXT');
+  await pastikanKolom(DB, 'sesi', 'mode', "TEXT DEFAULT 'latihan'");
+  await pastikanKolom(DB, 'sesi', 'waktu', 'TEXT');
   // posisi & kejadian: sesi_id, mode
   for (const t of ['posisi', 'kejadian']) {
     if (!(await kolomAda(DB, t, 'sesi_id'))) { try { await DB.prepare(`ALTER TABLE ${t} ADD COLUMN sesi_id TEXT`).run(); } catch (e) {} }
@@ -137,8 +146,7 @@ async function migrasi(DB) {
   }
   // zona: tambah kolom lalu pastikan PK komposit (sesi_id, id)
   if (!(await kolomAda(DB, 'zona', 'sesi_id'))) { try { await DB.prepare('ALTER TABLE zona ADD COLUMN sesi_id TEXT').run(); } catch (e) {} }
-  if (!(await kolomAda(DB, 'zona', 'mode'))) { try { await DB.prepare('ALTER TABLE zona ADD COLUMN mode TEXT').run(); } catch (e) {} }
-  const zi = (await DB.prepare('PRAGMA table_info(zona)').all()).results || [];
+  if (!(await kolomAda(DB, 'zona', 'mode'))) { try { await DB.prepare('ALTER TABLE zona ADD COLUMN mode TEXT').run(); } catch (e) {} }  const zi = (await DB.prepare('PRAGMA table_info(zona)').all()).results || [];
   const pk = zi.filter(c => c.pk > 0).map(c => c.name);
   const komposit = pk.length === 2 && pk.includes('sesi_id');
   if (!komposit) {
@@ -154,6 +162,23 @@ async function migrasi(DB) {
   for (const t of ['posisi', 'kejadian', 'zona']) {
     try { await DB.prepare(`UPDATE ${t} SET sesi_id=? WHERE sesi_id IS NULL`).bind('live').run(); } catch (e) {}
     try { await DB.prepare(`UPDATE ${t} SET mode=? WHERE mode IS NULL`).bind('nyata').run(); } catch (e) {}
+  }
+  /* Jaring pengaman terakhir: pastikan SEMUA kolom yang ditulis API ada,
+     berapa pun tua skema DB-nya (mis. users tanpa sandi_hash, jamaah tanpa tahap). */
+  {
+    const perlu = {
+      jamaah: [['paspor','TEXT'],['hp','TEXT'],['umur','INTEGER'],['regu','TEXT'],['hotel','TEXT'],['punya_hp','INTEGER DEFAULT 1'],['punya_gelang','INTEGER DEFAULT 0'],['beacon_id','TEXT'],['catatan','TEXT'],['foto','TEXT'],['tahap','INTEGER DEFAULT 1'],['latihan_token','TEXT']],
+      users: [['sandi','TEXT'],['sandi_hash','TEXT'],['salt','TEXT'],['nama',"TEXT DEFAULT ''"],['peran','TEXT'],['regu',"TEXT DEFAULT ''"],['wa',"TEXT DEFAULT ''"],['aktif','INTEGER DEFAULT 1']],
+      sesi: [['nama','TEXT'],['mode','TEXT'],['lokasi',"TEXT DEFAULT 'makkah'"],['regu',"TEXT DEFAULT ''"],['waktu','TEXT']],
+      zona: [['sesi_id','TEXT'],['mode','TEXT'],['nama','TEXT'],['lat','REAL'],['lng','REAL'],['radius','INTEGER'],['warna','TEXT']],
+      posisi: [['sesi_id','TEXT'],['mode','TEXT'],['jamaah_id','TEXT'],['lat','REAL'],['lng','REAL'],['akurasi','INTEGER'],['sumber','TEXT'],['waktu','TEXT']],
+      kejadian: [['sesi_id','TEXT'],['mode','TEXT'],['jamaah_id','TEXT'],['tipe','TEXT'],['zona','TEXT'],['keterangan','TEXT'],['waktu','TEXT'],['ditangani','INTEGER DEFAULT 0']],
+      latihan: [['sesi_id','TEXT'],['mode',"TEXT DEFAULT 'latihan'"],['jamaah_id','TEXT'],['nama','TEXT'],['ritual','INTEGER'],['target_m','INTEGER'],['jarak_m','REAL'],['durasi_s','INTEGER'],['selesai','INTEGER DEFAULT 0'],['waktu','TEXT']],
+      token: [['token','TEXT'],['user_id','TEXT'],['waktu','TEXT'],['expires','TEXT']],
+    };
+    for (const [tabel, koloms] of Object.entries(perlu)) {
+      for (const [kolom, def] of koloms) await pastikanKolom(DB, tabel, kolom, def);
+    }
   }
 }
 
@@ -223,7 +248,9 @@ async function seed(DB) {
   const jAda = await DB.prepare('SELECT COUNT(*) c FROM jamaah').first();
   if (jAda && jAda.c > 0) return;
 
-  // zona asli Makkah untuk sesi live/nyata
+  // zona asli Makkah untuk sesi live/nyata — hapus dulu agar idempoten
+  // (DB lama bisa sudah punya zona 'live' hasil migrasi -> tanpa ini: UNIQUE constraint)
+  await DB.prepare('DELETE FROM zona WHERE sesi_id=? AND mode=?').bind('live', 'nyata').run();
   for (let i = 0; i < ZONA_MAKKAH.length; i++) {
     await DB.prepare('INSERT INTO zona (id, sesi_id, mode, nama, lat, lng, radius, warna) VALUES (?,?,?,?,?,?,?,?)')
       .bind(ZONA_MAKKAH[i][0], 'live', 'nyata', ZONA_MAKKAH[i][1], ZONA_MAKKAH[i][2], ZONA_MAKKAH[i][3], ZONA_MAKKAH[i][4], ZONA_MAKKAH[i][5]).run();
@@ -319,8 +346,7 @@ async function sesiIdDari(DB, req, mode, lokasi) {
   return r ? r.id : '';
 }
 
-export default {
-  async fetch(request, env) {
+async function tangani(request, env) {
     const url = new URL(request.url);
     const path = url.pathname;
     const method = request.method;
@@ -824,5 +850,18 @@ export default {
     }
 
     return j({ error: 'tidak dikenal' }, 404);
+}
+
+/* Error handler global: error D1/SQL dikembalikan sebagai JSON (bukan HTML 500 polos),
+   sehingga toast di aplikasi menampilkan penyebab aslinya dan mudah didiagnosis. */
+export default {
+  async fetch(request, env) {
+    try {
+      return await tangani(request, env);
+    } catch (e) {
+      const pesan = (e && (e.message || String(e))) || 'kesalahan tak diketahui';
+      console.error('API error:', request.method, new URL(request.url).pathname, pesan, e && e.stack);
+      return j({ ok: false, error: 'server: ' + pesan }, 500);
+    }
   },
 };
