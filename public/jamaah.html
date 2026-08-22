@@ -94,7 +94,7 @@ dialog#dlgLat select,dialog#dlgLat input{width:100%;padding:10px;border:1px soli
     <div class="qrteks">
       <b>Jika terpisah dari rombongan, scan QR ini</b><br>
       <span style="opacity:.85">If separated from your group,<br>scan this QR code</span><br>
-      <span dir="rtl" style="opacity:.9;font-size:3.4mm;font-weight:700">إذا انفصلت عن المجموعة، امسح رمز QR هذا</span>
+      <span dir="rtl" class="arab" style="opacity:.9">إذا انفصلت عن المجموعة، امسح رمز QR هذا</span>
     </div>
   </div>
   <div class="sos">🆘 DARURAT — TEKAN "SOS" DI KARTU DIGITAL · HUBUNGI KETUA REGU</div>
@@ -109,17 +109,23 @@ dialog#dlgLat select,dialog#dlgLat input{width:100%;padding:10px;border:1px soli
 .kkartu-cetak .sub-negara{font-size:2.4mm;color:#4A5B52}
 .kkartu-cetak .peran{background:var(--hijau);color:#fff;font-size:3mm;font-weight:800;border-radius:1.2mm;padding:.8mm 2.4mm}
 .kkartu-cetak .badan{display:flex;gap:4mm;align-items:center}
-.kkartu-cetak .foto{width:30mm;height:38mm;border-radius:2mm;object-fit:cover;background:#E8F1EC;display:flex;align-items:center;justify-content:center;font-weight:900;color:var(--hijau);font-size:10mm;border:.5mm solid #C9DAD0;flex-shrink:0}
-.kkartu-cetak .nama{font-size:6.5mm;font-weight:900;color:#1F2A25;line-height:1.1;margin-bottom:2mm}
-.kkartu-cetak .meta{font-size:3.4mm;color:#3C4A42;line-height:1.7}
+.kkartu-cetak .foto{width:36mm;height:46mm;border-radius:2.5mm;object-fit:cover;object-position:center top;background:#E8F1EC;display:flex;align-items:center;justify-content:center;font-weight:900;color:var(--hijau);font-size:12mm;border:.6mm solid #C9DAD0;flex-shrink:0;overflow:hidden}
+.kkartu-cetak .foto img{width:100%;height:100%;object-fit:cover;object-position:center top}
+.kkartu-cetak .tengah{align-self:center}
+.kkartu-cetak .nama{font-size:6mm;font-weight:900;color:#1F2A25;line-height:1.25;margin-bottom:2mm;overflow-wrap:break-word;word-break:break-word}
+.kkartu-cetak .nama.panjang{font-size:5mm}
+.kkartu-cetak .nama.xpanjang{font-size:4.2mm;line-height:1.3}
+.kkartu-cetak .meta{font-size:3.3mm;color:#3C4A42;line-height:1.6;max-height:30mm;overflow:hidden}
 .kkartu-cetak .meta b{color:#1F2A25}
-.kkartu-cetak .qrblok{display:flex;gap:4mm;align-items:center;justify-content:center;margin:4mm 0 3mm}
-.kkartu-cetak .qr{width:26mm;height:26mm;flex-shrink:0}
-.kkartu-cetak .qr img{width:26mm!important;height:26mm!important}
-.kkartu-cetak .qrteks{font-size:3.2mm;color:#4A5B52;text-align:left;line-height:1.5}
+.kkartu-cetak .qrblok{display:flex;gap:4mm;align-items:center;justify-content:center;margin:4.5mm 0 3.5mm}
+.kkartu-cetak .qr{width:27mm;height:27mm;flex-shrink:0}
+.kkartu-cetak .qr img{width:27mm!important;height:27mm!important}
+.kkartu-cetak .qrteks{font-size:3.2mm;color:#4A5B52;text-align:left;line-height:1.6}
+.kkartu-cetak .qrteks .arab{display:block;margin-top:1mm;font-size:3.4mm;font-weight:700}
 .kkartu-cetak .sos{font-size:3mm;color:#fff;background:var(--merah);border-radius:1.5mm;padding:2mm;text-align:center;font-weight:800;margin-top:auto}
 </style>
 <script>
+const esc2 = s2 => String(s2 ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const q = new URLSearchParams(location.search);
 const id = q.get('id') || 'jm01';
 const MODE = q.get('mode') || 'nyata';          // kartu bisa dipakai di wajah Simulasi & Tracking
@@ -146,8 +152,11 @@ async function init(){
   const cf = document.getElementById('cetakFoto');
   if (m.foto){ cf.style.cssText += ';overflow:hidden;display:flex'; cf.innerHTML = '<img src="'+m.foto+'" style="width:100%;height:100%;object-fit:cover">'; }
   else cf.textContent = m.nama.replace(/^(H\.|Hj\.)\s*/,'').split(' ').slice(0,2).map(x=>x[0]).join('');
-  document.getElementById('cetakNama').textContent = m.nama;
-  document.getElementById('cetakMeta').innerHTML = '<b>Regu:</b> '+(m.regu||'-')+'<br><b>Paspor:</b> '+(m.paspor||'-')+'<br><b>Hotel:</b> '+(m.hotel||'-')+(m.catatan?'<br><i>'+m.catatan+'</i>':'');
+  const cn = document.getElementById('cetakNama');
+  cn.textContent = m.nama;
+  cn.className = 'nama ' + (m.nama.length>28?'xpanjang':(m.nama.length>16?'panjang':''));
+  const catPot = m.catatan ? (m.catatan.length>64 ? m.catatan.slice(0,64)+'…' : m.catatan) : '';
+  document.getElementById('cetakMeta').innerHTML = '<b>Regu:</b> '+esc2((m.regu||'-').slice(0,34))+'<br><b>Paspor:</b> '+esc2(m.paspor||'-')+'<br><b>Hotel:</b> '+esc2((m.hotel||'-').slice(0,34))+(catPot?'<br><i>'+esc2(catPot)+'</i>':'');
   new QRCode(document.getElementById('cetakQr'), { text: location.origin+'/jamaah.html?id='+m.id, width: 120, height: 120, correctLevel: QRCode.CorrectLevel.M });
 }
 const validasiGPS = cb => !navigator.geolocation ? cb(21.4225,39.8262) : navigator.geolocation.getCurrentPosition(p=>cb(p.coords.latitude,p.coords.longitude),()=>cb(21.4225,39.8262),{enableHighAccuracy:true,timeout:8000,maximumAge:0});

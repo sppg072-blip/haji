@@ -24,15 +24,19 @@ button{border:none;border-radius:10px;padding:11px 16px;font-size:13px;font-weig
 .brand .sub-negara{font-size:2.4mm;color:#4A5B52}
 .peran{background:var(--hijau);color:#fff;font-size:3mm;font-weight:800;border-radius:1.2mm;padding:0.8mm 2.4mm}
 .badan{display:flex;gap:4mm;align-items:center}
-.foto{width:30mm;height:38mm;border-radius:2mm;object-fit:cover;background:#E8F1EC;display:flex;align-items:center;justify-content:center;font-weight:900;color:var(--hijau);font-size:10mm;border:0.5mm solid #C9DAD0;flex-shrink:0}
-.tengah{flex:1;min-width:0}
-.nama{font-size:6.5mm;font-weight:900;color:#1F2A25;line-height:1.1;margin-bottom:2mm}
-.meta{font-size:3.4mm;color:#3C4A42;line-height:1.7}
+.foto{width:36mm;height:46mm;border-radius:2.5mm;object-fit:cover;object-position:center top;background:#E8F1EC;display:flex;align-items:center;justify-content:center;font-weight:900;color:var(--hijau);font-size:12mm;border:0.6mm solid #C9DAD0;flex-shrink:0}
+.foto img{width:100%;height:100%;object-fit:cover;object-position:center top}
+.tengah{flex:1;min-width:0;align-self:center}
+.nama{font-size:6mm;font-weight:900;color:#1F2A25;line-height:1.25;margin-bottom:2mm;overflow-wrap:break-word;word-break:break-word}
+.nama.panjang{font-size:5mm}
+.nama.xpanjang{font-size:4.2mm;line-height:1.3}
+.meta{font-size:3.3mm;color:#3C4A42;line-height:1.6;max-height:30mm;overflow:hidden}
 .meta b{color:#1F2A25}
-.qrblok{display:flex;gap:4mm;align-items:center;justify-content:center;margin:4mm 0 3mm}
-.qr{width:26mm;height:26mm;background:#fff;flex-shrink:0}
-.qr img{width:26mm!important;height:26mm!important}
-.qrteks{font-size:3.2mm;color:#4A5B52;text-align:left;line-height:1.5}
+.qrblok{display:flex;gap:4mm;align-items:center;justify-content:center;margin:4.5mm 0 3.5mm}
+.qr{width:27mm;height:27mm;background:#fff;flex-shrink:0}
+.qr img{width:27mm!important;height:27mm!important}
+.qrteks{font-size:3.2mm;color:#4A5B52;text-align:left;line-height:1.6}
+.qrteks .arab{display:block;margin-top:1mm;font-size:3.4mm;font-weight:700}
 .sos{font-size:3mm;color:#fff;background:var(--merah);border-radius:1.5mm;padding:2mm;text-align:center;font-weight:800;margin-top:auto}
 @media print{
   body{background:#fff;padding:0}
@@ -77,14 +81,14 @@ if (!SESI || (SESI.peran!=='admin' && SESI.peran!=='ketrom')){
           <span class="peran">${m.punya_hp&&m.punya_gelang?'📱+⌚ HP & GELANG':(m.punya_hp?'📱 BER-HP':'⌚ GELANG BLE')}</span>
         </div>
         <div class="badan">
-          ${m.foto?`<img class="foto" src="${esc(m.foto)}">`:`<div class="foto">${esc(m.nama.replace(/^(H\.|Hj\.)\s*/,'').split(' ').slice(0,2).map(x=>x[0]).join(''))}</div>`}
+          ${m.foto?`<div class="foto"><img src="${esc(m.foto)}" alt=""></div>`:`<div class="foto">${esc(m.nama.replace(/^(H\.|Hj\.)\s*/,'').split(' ').slice(0,2).map(x=>x[0]).join(''))}</div>`}
           <div class="tengah">
-            <div class="nama">${esc(m.nama)}</div>
+            <div class="nama ${m.nama.length>28?'xpanjang':(m.nama.length>16?'panjang':'')}">${esc(m.nama)}</div>
             <div class="meta">
-              <b>Regu:</b> ${esc(m.regu||'-')}<br>
+              <b>Regu:</b> ${esc((m.regu||'-').slice(0,34))}<br>
               <b>Paspor:</b> ${esc(m.paspor||'-')}<br>
-              <b>Hotel:</b> ${esc(m.hotel||'-')}
-              ${m.catatan?`<br><i>${esc(m.catatan)}</i>`:''}
+              <b>Hotel:</b> ${esc((m.hotel||'-').slice(0,34))}
+              ${m.catatan?`<br><i>${esc(m.catatan.length>64?m.catatan.slice(0,64)+'…':m.catatan)}</i>`:''}
             </div>
           </div>
         </div>
@@ -93,7 +97,7 @@ if (!SESI || (SESI.peran!=='admin' && SESI.peran!=='ketrom')){
           <div class="qrteks">
             <b>Jika terpisah dari rombongan, scan QR ini</b><br>
             <span style="opacity:.85">If separated from your group,<br>scan this QR code</span><br>
-            <span dir="rtl" style="opacity:.9;font-size:3.4mm;font-weight:700">إذا انفصلت عن المجموعة، امسح رمز QR هذا</span>
+            <span dir="rtl" class="arab" style="opacity:.9">إذا انفصلت عن المجموعة، امسح رمز QR هذا</span>
           </div>
         </div>
         <div class="sos">🆘 DARURAT — TEKAN "SOS" DI KARTU DIGITAL · HUBUNGI KETUA REGU</div>
