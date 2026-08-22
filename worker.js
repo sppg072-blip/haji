@@ -64,10 +64,21 @@ export default {
     if (!path.startsWith('/api/')) return env.ASSETS.fetch(request);
 
     /* ---------- LOGIN PERAN (kode akses, bisa dioverride via wrangler vars) ---------- */
-    const BUAT_TABEL_USERS = () => DB.prepare("CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, sandi TEXT NOT NULL, nama TEXT DEFAULT '', peran TEXT NOT NULL, regu TEXT DEFAULT '', aktif INTEGER DEFAULT 1)").run();
+    const BUAT_TABEL_USERS = async () => {
+      await DB.prepare("CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, sandi TEXT NOT NULL, nama TEXT DEFAULT '', peran TEXT NOT NULL, regu TEXT DEFAULT '', aktif INTEGER DEFAULT 1)").run();
+      const uAda = await DB.prepare('SELECT COUNT(*) c FROM users').first();
+      if (!uAda || !uAda.c) {
+        const akun = [
+          ['u_admin', 'admin', '123', 'Admin IPHI', 'admin', ''],
+          ['u_karom', 'karom', '123', 'Ketua Rombongan', 'ketrom', ''],
+        ];
+        for (let n = 1; n <= 5; n++) akun.push([`u_karu${n}`, `karu${n}`, '123456', `Ketua Regu ${n}`, 'ketua-regu', `Regu ${n} – Wisata Iman`]);
+        for (const a of akun) await DB.prepare('INSERT INTO users VALUES (?,?,?,?,?,?,1)').bind(...a).run();
+      }
+    };
     if (path === '/api/login' && request.method === 'POST') {
       const b = await request.json();
-      await BUAT_TABEL_USERS();
+      await BUAT_TABEL_USERS(); /* buat tabel + akun default bila belum ada (aman utk DB lama) */
       const u = await DB.prepare('SELECT * FROM users WHERE username=? AND sandi=? AND aktif=1')
         .bind(String((b && b.user) || '').trim(), String((b && b.sandi) || '')).first();
       if (!u) return j({ ok: false, error: 'nama pengguna / kata sandi salah' }, 401);
@@ -100,17 +111,7 @@ export default {
       ];
       for (const z of zonaSeed) await DB.prepare('INSERT INTO zona VALUES (?,?,?,?,?,?)').bind(...z).run();
       for (const m of jamaahSeed) await DB.prepare('INSERT INTO jamaah VALUES (?,?,?,?,?,?,?,?,?,?,?)').bind(...m, '').run(); /* + kolom foto (kosong) */
-      /* akun default: admin/123, karom/123, karu1-5/123456 */
-      await BUAT_TABEL_USERS();
-      const uAda = await DB.prepare('SELECT COUNT(*) c FROM users').first();
-      if (!uAda || !uAda.c) {
-        const akun = [
-          ['u_admin', 'admin', '123', 'Admin IPHI', 'admin', ''],
-          ['u_karom', 'karom', '123', 'Ketua Rombongan', 'ketrom', ''],
-        ];
-        for (let n = 1; n <= 5; n++) akun.push([`u_karu${n}`, `karu${n}`, '123456', `Ketua Regu ${n}`, 'ketua-regu', `Regu ${n} – Wisata Iman`]);
-        for (const a of akun) await DB.prepare('INSERT INTO users VALUES (?,?,?,?,?,?,1)').bind(...a).run();
-      }
+      await BUAT_TABEL_USERS(); /* akun default bila belum ada */
       // posisi awal: semua di hotel
       for (const m of jamaahSeed) {
         const lat = 21.4265 + (Math.random() - 0.5) * 0.002, lng = 39.8187 + (Math.random() - 0.5) * 0.002;
@@ -274,7 +275,7 @@ export default {
 
     /* ---------- MANAJEMEN PENGGUNA (dipakai halaman Admin) ---------- */
     if (path === '/api/users' && request.method === 'GET') {
-      await BUAT_TABEL_USERS();
+      await BUAT_TABEL_USERS(); /* sekaligus akun default bila kosong */
       const { results } = await DB.prepare('SELECT id, username, nama, peran, regu, aktif FROM users ORDER BY peran, username').all();
       return j({ users: results || [] });
     }
