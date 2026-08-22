@@ -499,6 +499,7 @@ export default {
     /* ---------- Mode Kenyataan: kembalikan zona ke koordinat asli Makkah ---------- */
     if (path === '/api/zone/makkah' && method === 'POST') {
       if (!USER) return tolak();
+      if (USER.peran !== 'admin' && USER.peran !== 'ketrom') return j({ ok: false, error: 'khusus Admin / KaRom' }, 403);
       const sesiId = 'live';
       await DB.prepare('DELETE FROM zona WHERE sesi_id=? AND mode=?').bind(sesiId, 'nyata').run();
       for (const z of ZONA_MAKKAH) await DB.prepare('INSERT INTO zona (id, sesi_id, mode, nama, lat, lng, radius, warna) VALUES (?,?,?,?,?,?,?,?)')
@@ -511,6 +512,7 @@ export default {
     /* ---------- Kalibrasi titik kunci (pindahkan zona ke koordinat nyata) ---------- */
     if (path === '/api/zone/set' && method === 'POST') {
       if (!USER) return tolak();
+      if (USER.peran !== 'admin' && USER.peran !== 'ketrom') return j({ ok: false, error: 'khusus Admin / KaRom' }, 403);
       const b = await request.json().catch(() => ({}));
       const mode = b.mode || modeDari(request);
       const sesiId = b.sesiId || (await sesiIdDari(DB, request, mode));

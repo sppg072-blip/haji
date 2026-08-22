@@ -85,6 +85,12 @@ function pilihWajah(w, silent) {
 function cekMode() {
   if (!S.wajah) document.getElementById('modeOv').style.display = 'flex';
 }
+async function resetMakkah() {
+  if (!confirm('Kembalikan zona ke koordinat asli Makkah (Hotel, Masjidil Haram, Mina, Arafah, Muzdalifah)?\nIni MENGHAPUS hasil kalibrasi sebelumnya di mode Tracking.')) return;
+  const r = await api('/api/zone/makkah', { method: 'POST' });
+  if (r.ok) { toast('🔄 Zona direset ke koordinat Makkah'); polling(); }
+  else toast('Gagal: ' + (r.error || ''), true);
+}
 
 /* ---------- NAV (role-aware) ---------- */
 const VIEW_LABEL = { dash: '🗺️ Dashboard', kelola: '🛂 Kelola Jamaah', pengguna: '👥 Pengguna', simulasi: '🥾 Simulasi', progres: '📊 Progres Latihan' };
@@ -96,12 +102,14 @@ function menuItems() {
   if (p === 'admin') items.push({ v: 'kelola', l: '🛂 Kelola Jamaah' });
   if (p === 'admin') items.push({ v: 'pengguna', l: '👥 Pengguna' });
   if (p === 'admin' || p === 'ketrom' || p === 'ketua-regu') items.push({ v: 'progres', l: '📊 Progres Latihan' });
+  const bolehKal = (p === 'admin' || p === 'ketrom');   // kalibrasi & reset hanya admin/karom
   if (w === 'latihan') {
     items.push({ v: 'simulasi', l: '🥾 Setup Simulasi' });
     items.push({ l: '🥾 Latihan Mandiri', href: 'latihan.html' });
     items.push({ l: '🧪 Simulator', href: 'sim.html' });
+    if (bolehKal) { items.push({ l: '🎯 Kalibrasi Titik', act: 'bukaKal()' }); }
   } else {
-    items.push({ l: '🎯 Kalibrasi', act: 'bukaKal()' });
+    if (bolehKal) { items.push({ l: '🎯 Kalibrasi Titik', act: 'bukaKal()' }); items.push({ l: '🔄 Reset Koordinat Makkah', act: 'resetMakkah()' }); }
     items.push({ l: '🖨️ Kartu Massal', href: 'kartu-semua.html' });
   }
   return items;
@@ -329,6 +337,7 @@ function bukaKal() {
   if (!state) return;
   const sel = document.getElementById('kalZona');
   sel.innerHTML = state.zona.map(z => `<option value="${encodeURIComponent(z.id)}">${esc(z.nama)}</option>`).join('');
+  document.getElementById('kalJudul').textContent = S.wajah === 'latihan' ? '🎯 Kalibrasi Titik Ritual (Simulasi)' : '🎯 Kalibrasi Titik Nyata (Tracking)';
   document.getElementById('kalNama').value = ''; document.getElementById('kalRadius').value = '';
   document.getElementById('dlgKal').showModal();
 }
@@ -364,11 +373,11 @@ function pakaiSesi(id) { S.sesiLatihan = id; toast('Sesi dipakai: ' + id); polli
 function muatSesiLatihan() { muatSesi(); }
 async function initZonaLatihan() {
   if (!navigator.geolocation) { toast('Perangkat tidak mendukung lokasi', true); return; }
-  if (!confirm('Letakkan zona latihan (proporsi jarak asli) di posisi Anda sekarang?')) return;
+  if (!confirm('Letakkan zona latihan (proporsi jarak asli) di posisi Anda sekarang?\nZona: Hotel (pusat) → Masjidil Haram +2,5 km → Mina +7 km → Arafah +9 km → Muzdalifah +8 km.\nJarang antar titik mengikuti jarak ibadah yang sebenarnya.')) return;
   navigator.geolocation.getCurrentPosition(async p => {
     if (!S.sesiLatihan) { await buatSesi(); }
     const r = await api('/api/zone/init', { method:'POST', body: JSON.stringify({ lat: p.coords.latitude, lng: p.coords.longitude, sesiId: S.sesiLatihan, regu: S.sesi.regu }) });
-    if (r.ok) { S.sesiLatihan = r.sesiId; toast('✅ Zona latihan ditempatkan'); polling(); if (peta) peta.flyTo([p.coords.latitude, p.coords.longitude], 14); }
+    if (r.ok) { S.sesiLatihan = r.sesiId; toast('✅ Zona simulasi ditempatkan di sekitar posisi Anda'); polling(); if (peta) peta.flyTo([p.coords.latitude, p.coords.longitude], 13); }
     else toast('Gagal: ' + (r.error||''), true);
   }, () => toast('Tidak bisa membaca lokasi', true), { enableHighAccuracy: true, timeout: 10000 });
 }
