@@ -1,4 +1,4 @@
-/* SIJAMA dashboard — polling /api/state tiap 3 detik (realtime ringan tanpa WebSocket) */
+/* SISTEM TAMBAKROMO dashboard — polling /api/state tiap 3 detik (realtime ringan tanpa WebSocket) */
 let peta, marker = {}, lingkaran = [], state = null, simTimer = null, dlgMode = '';
 
 async function seed() { await fetch('/api/seed', { method: 'POST' }); }

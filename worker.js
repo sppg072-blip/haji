@@ -1,4 +1,4 @@
-/* SIJAMA — Sistem Informasi & Keselamatan Jamaah
+/* SISTEM TAMBAKROMO — Tracking Amanah Mengawal Barisan
    Worker: API JSON + aset statis. Geofence = jarak haversine terhadap zona lingkaran.
    Fase 1: check-in/SOS/kartu · Fase 2: POST /api/ping (app jamaah) · Fase 3: POST /api/ble (gelang via radar HP) */
 

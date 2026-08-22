@@ -1,4 +1,4 @@
--- SIJAMA — Sistem Informasi & Keselamatan Jamaah (skema D1)
+-- SISTEM TAMBAKROMO (skema D1)
 CREATE TABLE IF NOT EXISTS jamaah (
   id TEXT PRIMARY KEY,
   nama TEXT NOT NULL,

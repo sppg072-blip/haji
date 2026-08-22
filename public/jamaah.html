@@ -81,7 +81,7 @@ function posisiLalu(cb){
 function sayaDiSini(){ posisiLalu((lat,lng)=>kirim('/api/checkin',lat,lng,'kartu-jamaah')); }
 function sos(){ posisiLalu((lat,lng)=>kirim('/api/sos',lat,lng)); }
 function bagikanWA(){
-  const teks = encodeURIComponent('[SIJAMA] Live location saya 8 jam ke depan (ketua regu dapat memantau):');
+  const teks = encodeURIComponent('[SISTEM TAMBAKROMO] Assalamualaikum, saya membagikan live location saya untuk pemantauan ketua regu. Terima kasih.');
   window.open('https://wa.me/?text='+teks,'_blank');
   alert('Setelah WhatsApp terbuka, lampirkan "Lokasi Langsung/Live Location" melalui ikon klip → Lokasi.');
 }
