@@ -31,13 +31,18 @@ header h1{font-size:17px} header small{opacity:.85;font-size:11px;display:block;
   .vtab button.on{background:#fff;color:var(--hijau)}
   body.tampil-panel .peta-wrap{display:none}
   body:not(.tampil-panel) .panel{display:none}
+  .kartu .baris-tombol{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .kartu .baris-tombol button,.kartu .baris-tombol a{width:100%;min-height:48px;font-size:13px;display:flex;align-items:center;justify-content:center;text-align:center}
+  .kartu .baris-tombol a button{min-height:48px}
+  dialog button{min-height:46px}
+  .jm{padding:10px 12px} .jm .chip{font-size:10px;padding:4px 9px}
 }
 #peta{border-radius:14px;box-shadow:0 6px 20px rgba(15,40,30,.12);min-height:420px}
 .panel{display:flex;flex-direction:column;gap:10px;overflow:auto}
 .kartu{background:var(--kartu);border:1px solid var(--garis);border-radius:14px;padding:12px}
 .kartu h3{font-size:12.5px;color:var(--hijau);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px}
 .baris-tombol{display:flex;gap:8px;flex-wrap:wrap}
-button{cursor:pointer;border:none;border-radius:10px;padding:9px 13px;font-size:12.5px;font-weight:700;font-family:inherit}
+button{cursor:pointer;border:none;border-radius:10px;padding:10px 14px;font-size:12.5px;font-weight:700;font-family:inherit;min-height:38px}
 .b1{background:var(--hijau);color:#fff}.b2{background:#E8F1EC;color:var(--hijau)}.b3{background:var(--merah);color:#fff}
 .b-abu{background:#EDF1EF;color:var(--abu)}
 #daftar{display:flex;flex-direction:column;gap:7px}

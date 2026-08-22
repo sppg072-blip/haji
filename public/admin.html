@@ -14,7 +14,7 @@ a{color:var(--hijau)}
 .panduan b{color:var(--hijau)}
 .kotak{background:#fff;border:1px solid var(--garis);border-radius:14px;padding:14px}
 .baris-tombol{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
-button{cursor:pointer;border:none;border-radius:10px;padding:9px 13px;font-size:12.5px;font-weight:700}
+button{cursor:pointer;border:none;border-radius:10px;padding:10px 14px;font-size:12.5px;font-weight:700;min-height:38px}
 .b1{background:var(--hijau);color:#fff}.b2{background:#E8F1EC;color:var(--hijau)}.b3{background:var(--merah);color:#fff}.b-abu{background:#EDF1EF;color:var(--abu)}
 table{width:100%;border-collapse:collapse;font-size:12px}
 th{background:var(--hijau);color:#fff;text-align:left;padding:8px;font-size:10.5px;text-transform:uppercase}
@@ -30,7 +30,18 @@ textarea{min-height:140px;font-family:monospace;font-size:11.5px}
 .kolom2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .hasil{margin-top:10px;font-size:12.5px;font-weight:700;color:var(--hijau);white-space:pre-wrap}
 small{color:var(--abu)}
-@media(max-width:560px){.kolom2{grid-template-columns:1fr}th,td{font-size:10.5px;padding:6px}header{flex-direction:column;align-items:flex-start;gap:6px}body{padding:10px}}
+.aksi{display:flex;gap:6px;flex-wrap:wrap}
+.abtn{border:none;border-radius:10px;padding:9px 13px;font-size:11.5px;font-weight:800;cursor:pointer;min-height:36px;font-family:inherit}
+.abtn-kartu{background:#E8F1EC;color:var(--hijau);text-decoration:none;display:inline-flex;align-items:center;gap:5px}
+.abtn-edit{background:#FFF7E6;color:#8A6116}
+.abtn-hapus{background:#FDECEC;color:var(--merah)}
+@media(max-width:560px){
+  .kolom2{grid-template-columns:1fr} th,td{font-size:10.5px;padding:7px 6px}
+  header{flex-direction:column;align-items:flex-start;gap:6px} body{padding:10px}
+  .abtn{flex:1 1 40%;min-height:46px;font-size:12.5px;justify-content:center}
+  dialog{padding:16px} dialog button{min-height:48px;font-size:14px}
+  dialog .baris-tombol{display:flex;flex-direction:column-reverse} dialog .baris-tombol button{width:100%}
+}
 </style>
 </head>
 <body>
@@ -156,11 +167,11 @@ async function muat(){
       <td><span class="chip ${m.punya_hp?'c-hp':'c-ble'}">${m.punya_hp?'📱 ber-HP':'⌚ gelang BLE'}</span></td>
       <td>${m.beacon_id||'—'}</td>
       <td style="max-width:160px"><small>${m.catatan||'—'}</small></td>
-      <td style="white-space:nowrap">
-        <a href="jamaah.html?id=${m.id}" target="_blank" title="Buka kartu & salin tautan">🪪</a>
-        <a href="#" onclick="bukaEdit('${m.id}');return false" title="Ubah">✏️</a>
-        <a href="#" onclick="hapus('${m.id}','${m.nama.replace(/'/g,"\\'")}');return false" title="Hapus">🗑️</a>
-      </td>
+      <td><div class="aksi">
+        <a class="abtn abtn-kartu" href="jamaah.html?id=${m.id}" target="_blank">🪪 Kartu</a>
+        <button class="abtn abtn-edit" onclick="bukaEdit('${m.id}')">✏️ Ubah</button>
+        <button class="abtn abtn-hapus" onclick="hapus('${m.id}','${m.nama.replace(/'/g,"\\'")}')">🗑️ Hapus</button>
+      </div></td>
     </tr>`).join('');
 }
 
@@ -255,10 +266,10 @@ async function muatUsers(){
       <td>${peranLbl[u.peran]||u.peran}</td>
       <td>${u.regu||'—'}</td>
       <td>${u.aktif?'<span class="chip c-hp">aktif</span>':'<span class="chip c-ble">nonaktif</span>'}</td>
-      <td style="white-space:nowrap">
-        <a href="#" onclick="bukaEditUser('${u.id}');return false" title="Ubah">✏️</a>
-        <a href="#" onclick="hapusUser('${u.id}','${u.username}');return false" title="Hapus">🗑️</a>
-      </td>
+      <td><div class="aksi">
+        <button class="abtn abtn-edit" onclick="bukaEditUser('${u.id}')">✏️ Ubah</button>
+        <button class="abtn abtn-hapus" onclick="hapusUser('${u.id}','${u.username}')">🗑️ Hapus</button>
+      </div></td>
     </tr>`).join('');
 }
 function bukaUser(){

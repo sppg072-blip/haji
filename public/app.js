@@ -125,7 +125,7 @@ function renderKejadian() {
     const ikon = { sos: '🆘', masuk_zona: '🟢', keluar_zona: '🟠', checkin: '✅', ble_terlihat: '⌚' }[k.tipe] || '•';
     const mJ = k.jamaah_id ? state.jamaah.find(x => x.id === k.jamaah_id) : null;
     const waK = mJ ? waDigits(mJ.hp) : '';
-    return `<div class="kj">${ikon} <b>${k.nama || ''}</b> — ${k.keterangan}${(k.tipe === 'sos' && waK) ? ` <a href="https://wa.me/${waK}" target="_blank" rel="noopener" style="font-weight:800;color:#196A3D">💬 hubungi</a>` : ''}<br><small style="color:var(--abu)">${new Date(k.waktu).toLocaleTimeString('id-ID')}</small></div>`;
+    return `<div class="kj">${ikon} <b>${k.nama || ''}</b> — ${k.keterangan}${(k.tipe === 'sos' && waK) ? ` <a href="https://wa.me/${waK}" target="_blank" rel="noopener" style="display:inline-block;background:#E7F6EC;border:1px solid #BEE3CC;color:#196A3D;font-weight:800;border-radius:8px;padding:4px 10px;text-decoration:none">💬 Hubungi</a>` : ''}<br><small style="color:var(--abu)">${new Date(k.waktu).toLocaleTimeString('id-ID')}</small></div>`;
   }).join('') || '<div style="font-size:11px;color:var(--abu)">Belum ada kejadian.</div>';
 }
 
