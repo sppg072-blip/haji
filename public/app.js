@@ -22,13 +22,16 @@ function keluar() { localStorage.removeItem('tbk_sesi'); location.reload(); }
 
 function terapkanPeran() {
   if (!SESI) return;
-  const linkAdmin = document.querySelector('a[href="admin.html"]');
+  const linkAdminQ = document.querySelector('a[href="admin.html"]');
+  if (linkAdminQ) linkAdminQ.style.display = SESI.peran === 'admin' ? '' : 'none';
+  const linkAdmin = document.getElementById('linkAdmin');
   if (linkAdmin) linkAdmin.style.display = SESI.peran === 'admin' ? '' : 'none';
   const stat = document.getElementById('stat');
   const lbl = { 'ketrom': '🧭 Ketua Rombongan', 'ketua-regu': '🚩 ' + (SESI.user || 'KaRu') + ' · ' + (SESI.regu || '-'), 'admin': '🛂 Admin IPHI' }[SESI.peran] || SESI.user || '';
-  const kel = document.createElement('span'); kel.textContent = lbl + ' · keluar'; kel.style.cursor = 'pointer';
-  kel.style.background = 'rgba(255,255,255,.28)'; kel.onclick = keluar;
-  stat.appendChild(kel);
+  const sesiInfo = document.getElementById('sesiInfo');
+  if (sesiInfo) { sesiInfo.style.display = ''; sesiInfo.textContent = lbl; }
+  const btnKeluar = document.getElementById('btnKeluar');
+  if (btnKeluar) btnKeluar.style.display = '';
   if (SESI.peran === 'ketua-regu' && state) {
     const ids = new Set(state.jamaah.filter(m => m.regu === SESI.regu).map(m => m.id));
     state.jamaah = state.jamaah.filter(m => ids.has(m.id));
