@@ -10,7 +10,8 @@ CREATE TABLE IF NOT EXISTS jamaah (
   beacon_id TEXT,
   catatan TEXT,
   foto TEXT,                                -- data-URI JPEG terkompres / URL
-  tahap INTEGER DEFAULT 1                   -- tahap rangkaian ibadah (1..7)
+  tahap INTEGER DEFAULT 1,                  -- tahap rangkaian ibadah (1..7)
+  latihan_token TEXT                        -- identitas pribadi untuk link latihan mandiri
 );
 
 -- pengguna (Admin / KaRom / KaRu) — sandi di-hash
@@ -76,6 +77,7 @@ CREATE TABLE IF NOT EXISTS latihan (
   mode TEXT DEFAULT 'latihan',
   jamaah_id TEXT,
   nama TEXT,
+  ritual INTEGER,                           -- indeks ritual (0..8) untuk progres per jenis
   target_m INTEGER, jarak_m REAL, durasi_s INTEGER,
   selesai INTEGER DEFAULT 0,
   waktu TEXT NOT NULL
@@ -93,3 +95,4 @@ CREATE INDEX IF NOT EXISTS idx_kejadian ON kejadian(id DESC);
 CREATE INDEX IF NOT EXISTS idx_zona_mode ON zona(sesi_id, mode);
 CREATE INDEX IF NOT EXISTS idx_posisi_mode ON posisi(sesi_id, mode, jamaah_id);
 CREATE INDEX IF NOT EXISTS idx_jamaah_beacon ON jamaah(beacon_id);
+CREATE INDEX IF NOT EXISTS idx_jamaah_latihan_token ON jamaah(latihan_token);

@@ -104,6 +104,14 @@ async function migrasi(DB) {
   if (!(await kolomAda(DB, 'jamaah', 'tahap'))) {
     try { await DB.prepare('ALTER TABLE jamaah ADD COLUMN tahap INTEGER DEFAULT 1').run(); } catch (e) {}
   }
+  // jamaah.latihan_token (identitas pribadi latihan)
+  if (!(await kolomAda(DB, 'jamaah', 'latihan_token'))) {
+    try { await DB.prepare('ALTER TABLE jamaah ADD COLUMN latihan_token TEXT').run(); } catch (e) {}
+  }
+  // latihan.ritual (penanda jenis ritual)
+  if (!(await kolomAda(DB, 'latihan', 'ritual'))) {
+    try { await DB.prepare('ALTER TABLE latihan ADD COLUMN ritual INTEGER').run(); } catch (e) {}
+  }
   // posisi & kejadian: sesi_id, mode
   for (const t of ['posisi', 'kejadian']) {
     if (!(await kolomAda(DB, t, 'sesi_id'))) { try { await DB.prepare(`ALTER TABLE ${t} ADD COLUMN sesi_id TEXT`).run(); } catch (e) {} }
@@ -132,19 +140,20 @@ async function migrasi(DB) {
 }
 
 async function skema(DB) {
-  await DB.prepare(`CREATE TABLE IF NOT EXISTS jamaah (id TEXT PRIMARY KEY, nama TEXT NOT NULL, paspor TEXT, hp TEXT, umur INTEGER, regu TEXT, hotel TEXT, punya_hp INTEGER DEFAULT 1, beacon_id TEXT, catatan TEXT, foto TEXT, tahap INTEGER DEFAULT 1)`).run();
+  await DB.prepare(`CREATE TABLE IF NOT EXISTS jamaah (id TEXT PRIMARY KEY, nama TEXT NOT NULL, paspor TEXT, hp TEXT, umur INTEGER, regu TEXT, hotel TEXT, punya_hp INTEGER DEFAULT 1, beacon_id TEXT, catatan TEXT, foto TEXT, tahap INTEGER DEFAULT 1, latihan_token TEXT)`).run();
   await DB.prepare(`CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, sandi TEXT, sandi_hash TEXT, salt TEXT, nama TEXT DEFAULT '', peran TEXT NOT NULL, regu TEXT DEFAULT '', aktif INTEGER DEFAULT 1)`).run();
   await DB.prepare(`CREATE TABLE IF NOT EXISTS sesi (id TEXT PRIMARY KEY, nama TEXT NOT NULL, mode TEXT NOT NULL, regu TEXT DEFAULT '', waktu TEXT NOT NULL)`).run();
   await DB.prepare(`CREATE TABLE IF NOT EXISTS zona (id TEXT NOT NULL, sesi_id TEXT NOT NULL, mode TEXT NOT NULL, nama TEXT NOT NULL, lat REAL, lng REAL, radius INTEGER, warna TEXT, PRIMARY KEY (sesi_id, id))`).run();
   await DB.prepare(`CREATE TABLE IF NOT EXISTS posisi (id INTEGER PRIMARY KEY AUTOINCREMENT, sesi_id TEXT NOT NULL, mode TEXT NOT NULL, jamaah_id TEXT NOT NULL, lat REAL, lng REAL, akurasi INTEGER, sumber TEXT, waktu TEXT NOT NULL)`).run();
   await DB.prepare(`CREATE TABLE IF NOT EXISTS kejadian (id INTEGER PRIMARY KEY AUTOINCREMENT, sesi_id TEXT NOT NULL, mode TEXT NOT NULL, jamaah_id TEXT, tipe TEXT, zona TEXT, keterangan TEXT, waktu TEXT NOT NULL)`).run();
   await DB.prepare(`CREATE TABLE IF NOT EXISTS tahap (urutan INTEGER PRIMARY KEY, nama TEXT NOT NULL, zona_id TEXT NOT NULL)`).run();
-  await DB.prepare(`CREATE TABLE IF NOT EXISTS latihan (id INTEGER PRIMARY KEY AUTOINCREMENT, sesi_id TEXT, mode TEXT DEFAULT 'latihan', jamaah_id TEXT, nama TEXT, target_m INTEGER, jarak_m REAL, durasi_s INTEGER, selesai INTEGER DEFAULT 0, waktu TEXT NOT NULL)`).run();
+  await DB.prepare(`CREATE TABLE IF NOT EXISTS latihan (id INTEGER PRIMARY KEY AUTOINCREMENT, sesi_id TEXT, mode TEXT DEFAULT 'latihan', jamaah_id TEXT, nama TEXT, ritual INTEGER, target_m INTEGER, jarak_m REAL, durasi_s INTEGER, selesai INTEGER DEFAULT 0, waktu TEXT NOT NULL)`).run();
   await DB.prepare(`CREATE TABLE IF NOT EXISTS token (token TEXT PRIMARY KEY, user_id TEXT NOT NULL, waktu TEXT NOT NULL, expires TEXT NOT NULL)`).run();
   await DB.prepare('CREATE INDEX IF NOT EXISTS idx_posisi ON posisi(jamaah_id, id DESC)').run();
   await DB.prepare('CREATE INDEX IF NOT EXISTS idx_kejadian ON kejadian(id DESC)').run();
   await DB.prepare('CREATE INDEX IF NOT EXISTS idx_zona_mode ON zona(sesi_id, mode)').run();
   await DB.prepare('CREATE INDEX IF NOT EXISTS idx_posisi_mode ON posisi(sesi_id, mode, jamaah_id)').run();
+  await DB.prepare('CREATE INDEX IF NOT EXISTS idx_jamaah_latihan_token ON jamaah(latihan_token)').run();
 }
 
 const ZONA_MAKKAH = [
@@ -314,6 +323,18 @@ export default {
     const perluAuth = () => USER ? USER : null;
     const tolak = () => j({ ok: false, error: 'tidak terautentikasi' }, 401);
     /* ---------- kartu publik: baca 1 jamaah (tanpa login) ---------- */
+    if (path.endsWith('/latihan-link') && method === 'POST') {
+      if (!USER) return tolak();
+      if (USER.peran !== 'admin' && USER.peran !== 'ketrom') return j({ ok: false, error: 'khusus admin / KaRom' }, 403);
+      const id = decodeURIComponent(path.split('/')[3]);
+      const m = await DB.prepare('SELECT * FROM jamaah WHERE id=?').bind(id).first();
+      if (!m) return j({ ok: false, error: 'jamaah tidak ditemukan' }, 404);
+      const token = m.latihan_token || ('lt_' + [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, '0')).join(''));
+      if (!m.latihan_token) { try { await DB.prepare('UPDATE jamaah SET latihan_token=? WHERE id=?').bind(token, id).run(); } catch (e) {} }
+      const base = new URL(request.url).origin;
+      return j({ ok: true, token, url: base + '/latihan.html?tid=' + encodeURIComponent(token) });
+    }
+
     if (path.startsWith('/api/jamaah/') && method === 'GET') {
       const id = decodeURIComponent(path.split('/')[3]);
       const m = await DB.prepare('SELECT * FROM jamaah WHERE id=?').bind(id).first();
@@ -561,15 +582,31 @@ export default {
     }
 
     /* ---------- LATIHAN (odometer, wajah Simulasi) ---------- */
+    if (path === '/api/latihan/me' && method === 'GET') {
+      const tid = new URL(request.url).searchParams.get('tid') || '';
+      if (!tid) return j({ ok: false, error: 'tid wajib' }, 400);
+      const m = await DB.prepare('SELECT id, nama, regu, hotel, umur, foto, latihan_token FROM jamaah WHERE latihan_token=?').bind(tid).first();
+      if (!m) return j({ ok: false, error: 'tautan latihan tidak valid' }, 404);
+      const { results } = await DB.prepare('SELECT ritual, target_m, jarak_m, durasi_s, selesai, waktu FROM latihan WHERE jamaah_id=? ORDER BY id DESC LIMIT 200').bind(m.id).all();
+      return j({ ok: true, jamaah: { id: m.id, nama: m.nama, regu: m.regu, hotel: m.hotel, umur: m.umur, foto: m.foto }, latihan: results || [] });
+    }
     if (path === '/api/latihan' && method === 'POST') {
-      /* publik: latihan mandiri di-bagikan pra-berangkat (nama + jarak, tanpa login) */
+      /* publik: latihan mandiri pra-berangkat. Identitas via tid (link pribadi) atau nama. */
       const b = await request.json().catch(() => ({}));
       const sesiId = b.sesiId || (await sesiIdDari(DB, request, 'latihan')) || '';
-      const jid = (b && b.jamaahId) || '';
-      const nm = ((b && b.nama) || '').slice(0, 60);
+      const tid = (b && b.tid) || '';
+      let jid = (b && b.jamaahId) || '';
+      let nm = ((b && b.nama) || '').slice(0, 60);
+      const ritual = Number.isFinite(Number(b.ritual)) ? Math.round(Number(b.ritual)) : null;
+      // bila memakai link pribadi, resolusi jamaah_id dari token
+      if (tid) {
+        const m = await DB.prepare('SELECT id, nama FROM jamaah WHERE latihan_token=?').bind(tid).first();
+        if (!m) return j({ ok: false, error: 'tautan latihan tidak valid' }, 404);
+        jid = m.id; nm = m.nama;
+      }
       if (!jid && !nm) return j({ ok: false, error: 'jamaahId atau nama wajib' }, 400);
-      await DB.prepare('INSERT INTO latihan (sesi_id, mode, jamaah_id, nama, target_m, jarak_m, durasi_s, selesai, waktu) VALUES (?,?,?,?,?,?,?,?,?)')
-        .bind(sesiId, 'latihan', jid, nm, Math.round(b.targetM || 0), Math.round(b.jarakM || 0), Math.round(b.durasiS || 0), b.selesai ? 1 : 0, nowISO()).run();
+      await DB.prepare('INSERT INTO latihan (sesi_id, mode, jamaah_id, nama, ritual, target_m, jarak_m, durasi_s, selesai, waktu) VALUES (?,?,?,?,?,?,?,?,?,?)')
+        .bind(sesiId, 'latihan', jid, nm, ritual, Math.round(b.targetM || 0), Math.round(b.jarakM || 0), Math.round(b.durasiS || 0), b.selesai ? 1 : 0, nowISO()).run();
       const tot = await DB.prepare('SELECT SUM(jarak_m) tot, COUNT(*) sesi FROM latihan WHERE jamaah_id=? AND sesi_id=?').bind(jid, sesiId).first();
       const totNama = await DB.prepare('SELECT SUM(jarak_m) tot, COUNT(*) sesi FROM latihan WHERE nama=? AND sesi_id=?').bind(nm, sesiId).first();
       const sumber = jid ? tot : totNama;

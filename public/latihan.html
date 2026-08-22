@@ -9,6 +9,8 @@
 body{background:#EEF3F0;color:#1F2A25;padding:14px;max-width:640px;margin:0 auto}
 header{background:linear-gradient(120deg,var(--hijau),#12855A);color:#fff;border-radius:16px;padding:16px;text-align:center}
 header h1{font-size:16px} header small{opacity:.85;font-size:11px}
+.ident{background:#E9F7EF;border:1px solid #BEE3CC;border-radius:12px;padding:10px 12px;margin-top:10px;font-size:13px}
+.ident b{color:var(--hijau)}
 .kotak{background:#fff;border:1px solid #D8E2DC;border-radius:14px;padding:14px;margin-top:10px}
 .kotak h3{font-size:12.5px;color:var(--hijau);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px}
 input{width:100%;padding:11px;border:1px solid #D8E2DC;border-radius:10px;font-size:13px}
@@ -16,7 +18,10 @@ input{width:100%;padding:11px;border:1px solid #D8E2DC;border-radius:10px;font-s
 .lat b{font-size:12.5px;display:block}
 .lat small{font-size:10.5px;color:#5A6B62;line-height:1.5;display:block}
 .lat .m{font-size:13px;font-weight:900;color:var(--hijau);white-space:nowrap}
-.lat button{border:none;border-radius:9px;background:var(--hijau);color:#fff;font-weight:800;padding:9px 13px;font-size:11.5px;cursor:pointer}
+.lat button{border:none;border-radius:9px;background:var(--hijau);color:#fff;font-weight:800;padding:9px 13px;font-size:11.5px;cursor:pointer;width:64px;flex-shrink:0}
+.progbar{background:#D7E8E0;border-radius:999px;height:8px;overflow:hidden;margin:6px 0 3px;max-width:240px}
+.progbar>div{height:100%;background:var(--hijau)}
+.progtxt{font-size:10px;color:#5A6B62;font-weight:700}
 #run{display:none;position:sticky;top:8px;z-index:5;background:#fff;border:2px solid var(--hijau);border-radius:14px;padding:14px;box-shadow:0 8px 24px rgba(11,40,25,.2)}
 .bar{background:#D7E8E0;border-radius:999px;height:16px;overflow:hidden;margin:8px 0}
 .bar>div{height:100%;width:0%;background:var(--hijau);transition:width .5s}
@@ -31,6 +36,8 @@ input{width:100%;padding:11px;border:1px solid #D8E2DC;border-radius:10px;font-s
   <small>Kec. Tambakromo · Kab. Pati · Jawa Tengah · Indonesia — persiapan fisik menuju Baitullah</small>
 </header>
 
+<div class="ident" id="ident" style="display:none"></div>
+
 <div class="kotak">
   <h3>👤 Nama Anda (untuk pencatatan pembimbing)</h3>
   <input id="namaPeserta" placeholder="mis. Hj. Aminah — Regu 1" onchange="simpanNama()">
@@ -39,7 +46,7 @@ input{width:100%;padding:11px;border:1px solid #D8E2DC;border-radius:10px;font-s
 <div class="kotak">
   <h3>🕋 Daftar Latihan — urutan ibadah haji & jarak nyata</h3>
   <div id="daftarLatihan"></div>
-  <p class="catatan" style="margin-top:8px">Titik berangkat: <b>Hotel Novotel Makkah Thakher City (±2,5 km dari Masjidil Haram)</b> — kampung haji Indonesia. Jarak antar tempat mengikuti kalibrasi pembina; jarak ritual (tawaf/sa'i) memakai standar garis terluar. Jalan ke mana pun boleh — putaran keliling pun sah, yang dihitung meter langkah Anda.</p>
+  <p class="catatan" style="margin-top:8px">Titik berangkat: <b>Hotel Novotel Makkah Thakher City (±2,5 km dari Masjidil Haram)</b> — kampung haji Indonesia. Jalan ke mana pun boleh — putaran keliling pun sah, yang dihitung meter langkah Anda.</p>
 </div>
 
 <div id="run">
@@ -58,10 +65,12 @@ input{width:100%;padding:11px;border:1px solid #D8E2DC;border-radius:10px;font-s
 </div>
 
 <script>
+const IS = new URLSearchParams(location.search);
+const TID = IS.get('tid') || '';
 const LATIHAN = [
   ['Jalan Hotel → Masjidil Haram', 'Novotel Thakher City → Haram (naik shuttle/jeep umumnya; latih kakinya juga)', 2500],
   ['Tawaf 7 putaran — garis TERLUAR', 'Mengelilingi Ka\u2019bah 7x di barisan paling luar (ramai): total ±2 km berjalan pelan', 2000],
-  ['Sa\u2019i Safa–Marwah 7 lintasan', 'Bukit Safa ↔ Marwah bolak-balik 7x: ±3,5 km total — latihan terberat sehari penuh', 3500],
+  ['Sa\u2019i Safa–Marwah 7 lintasan', 'Bukit Safa \u2194 Marwah bolak-balik 7x: ±3,5 km total — latihan terberat sehari penuh', 3500],
   ['Hotel → Mina (Hari Tarwiyah)', 'Biasanya bus; latihan opsional untuk stamina', 8000],
   ['Mina → Arafah (Wukuf)', 'Bus; jarak jauh — cukup latihan sebagian bila ingin', 14000],
   ['Arafah → Muzdalifah (malam mabit)', 'Sering DILALUI JALAN KAKI malam hari — prioritas latihan!', 6000],
@@ -69,42 +78,71 @@ const LATIHAN = [
   ['Mina → Masjidil Haram (Tawaf Ifadah)', 'Perjalanan Nafar, umumnya kendaraan', 8000],
   ['Tawaf Wada\u2019 (perpisahan)', '7 putaran terakhir sebelum pulang tanah air', 2000],
 ];
-let lt = { aktif:false, target:0, meter:0, t0:0, akhir:null, judul:'' };
-let watch = null;
+let JAMAAH = null;          // data jamaah (mode personal)
+let RECORDS = [];           // riwayat latihan jamaah (mode personal)
+let lt = { aktif:false, target:0, meter:0, t0:0, akhir:null, judul:'', ritual:null };
+let watch = null, simTimer = null;
 
 function simpanNama(){ localStorage.setItem('tbk_nama', document.getElementById('namaPeserta').value.trim()); }
-function nama(){ return localStorage.getItem('tbk_nama') || ''; }
-document.getElementById('namaPeserta').value = nama();
+function nama(){ return JAMAAH ? JAMAAH.nama : (localStorage.getItem('tbk_nama') || ''); }
 
-document.getElementById('daftarLatihan').innerHTML = LATIHAN.map((x,i)=>`
-  <div class="lat">
-    <div style="flex:1"><b>${i+1}. ${x[0]}</b><small>${x[1]}</small></div>
-    <div class="m">${x[2].toLocaleString('id-ID')} m</div>
-    <button onclick="mulai(${i})">Mulai</button>
-  </div>`).join('');
+/* ---- render daftar ritual (dengan progres bila mode personal) ---- */
+function renderDaftar(){
+  document.getElementById('daftarLatihan').innerHTML = LATIHAN.map((x,i)=>{
+    let prog = '';
+    if(JAMAAH){
+      const rec = RECORDS.filter(r=>r.ritual===i);
+      const total = rec.reduce((s,r)=>s+(r.jarak_m||0),0);
+      const sesi = rec.length;
+      const pct = Math.min(100, Math.round(total/x[2]*100));
+      prog = `<div class="progbar"><div style="width:${pct}%"></div></div>
+        <div class="progtxt">${Math.round(total).toLocaleString('id-ID')} m · ${sesi} sesi${rec.some(r=>r.selesai)?' · ✅':''} (${pct}%)</div>`;
+    }
+    const lanjut = JAMAAH && RECORDS.some(r=>r.ritual===i && r.jarak_m>0);
+    return `<div class="lat">
+      <div style="flex:1"><b>${i+1}. ${x[0]}</b><small>${x[1]}</small>${prog}</div>
+      <div class="m">${x[2].toLocaleString('id-ID')} m</div>
+      <button onclick="mulai(${i})">${lanjut?'Lanjut':'Mulai'}</button>
+    </div>`;
+  }).join('');
+}
 
-let gpsStatus = 'idle'; // idle | mencari | aktif | gagal | simulasi
+/* ---- identitas personal ---- */
+async function initMe(){
+  if(!TID){
+    document.getElementById('namaPeserta').value = nama();
+    document.getElementById('namaPeserta').onchange = simpanNama;
+    renderDaftar(); muatRiwayat(); return;
+  }
+  const r = await fetch('/api/latihan/me?tid='+encodeURIComponent(TID));
+  const d = await r.json();
+  if(!d.ok){
+    document.body.innerHTML = '<div style="max-width:420px;margin:60px auto;background:#fff;border-radius:16px;padding:26px;text-align:center">🔒 <b>tautan latihan tidak valid</b><br><small>Minta pembimbing untuk mengirim ulang link latihan Anda.</small></div>';
+    return;
+  }
+  JAMAAH = d.jamaah; RECORDS = d.latihan || [];
+  const np = document.getElementById('namaPeserta');
+  np.value = JAMAAH.nama; np.readOnly = true;
+  np.style.background = '#F4F8F5';
+  const idn = document.getElementById('ident');
+  idn.style.display = ''; idn.innerHTML = `👋 Salam kenal, <b>${JAMAAH.nama}</b> — Regu <b>${JAMAAH.regu||'-'}</b>.<br><small>Rutin berlatih dari rumah agar kaki Anda siap menempuh jarak ibadah yang sebenarnya.</small>`;
+  renderDaftar(); muatRiwayat();
+}
 
 function mulai(i){
-  if (!nama()) { alert('Isi dulu nama Anda di kotak paling atas.'); document.getElementById('namaPeserta').focus(); return; }
+  const nm = nama();
+  if(!nm){ alert('Isi dulu nama Anda di kotak paling atas.'); document.getElementById('namaPeserta').focus(); return; }
   const L = LATIHAN[i];
-  lt = { aktif:true, target:L[2], meter:0, t0:Date.now(), akhir:null, judul:L[0] };
+  lt = { aktif:true, target:L[2], meter:0, t0:Date.now(), akhir:null, judul:L[0], ritual:i };
   document.getElementById('run').style.display='';
   document.getElementById('runJudul').textContent = '\u{1F9B3} ' + L[0] + ' \u2014 target ' + L[2].toLocaleString('id-ID') + ' m';
   window.scrollTo({top:0,behavior:'smooth'});
-
-  if (!navigator.geolocation) {
-    tampilGagal('Perangkat ini TIDAK mendukung GPS. Gunakan HP dengan GPS atau aktifkan mode simulasi.');
-    return;
-  }
-
+  if (!navigator.geolocation) { tampilGagal('Perangkat ini TIDAK mendukung GPS. Gunakan HP dengan GPS atau aktifkan mode simulasi.'); return; }
   gpsStatus = 'mencari';
-  tampilInfo('📡 <b>Mencari sinyal GPS...</b><br>Izinkan akses lokasi di browser (tombol "Izinkan" pada popup).<br>Tunggu 5-15 detik di ruang terbuka.');
-
+  tampilInfo('📡 <b>Mencari sinyal GPS...</b><br>Izinkan akses lokasi di browser (tombol "Izinkan").<br>Tunggu 5-15 detik di ruang terbuka.');
   watch = navigator.geolocation.watchPosition(p=>{
     if(!lt.aktif) return;
-    const c=p.coords;
-    gpsStatus = 'aktif';
+    const c=p.coords; gpsStatus='aktif';
     if(lt.akhir){
       const R=6371000,r=Math.PI/180,dLa=(c.latitude-lt.akhir.lat)*r,dLo=(c.longitude-lt.akhir.lng)*r;
       const x=Math.sin(dLa/2)**2+Math.cos(lt.akhir.lat*r)*Math.cos(c.latitude*r)*Math.sin(dLo/2)**2;
@@ -116,12 +154,11 @@ function mulai(i){
     document.getElementById('runBar').style.width=pct+'%';
     tampilInfo(`\u2705 GPS AKTIF (akurasi \u00b1${Math.round(c.accuracy)}m)<br>Telah berjalan <b>${Math.round(lt.meter).toLocaleString('id-ID')} m</b> dari ${lt.target.toLocaleString('id-ID')} m (${pct}%)<br><small>Arah bebas — yang penting kakinya jalan</small>`);
   }, (err)=>{
-    gpsStatus = 'gagal';
-    let pesan = '';
-    if (err.code === 1) pesan = 'Akses lokasi DITOLAK. Klik ikon \u{1F510} di address bar \u2192 Izinkan Lokasi \u2192 muat ulang halaman.';
-    else if (err.code === 2) pesan = 'Sinyal GPS tidak tersedia. Pastikan Anda di ruang terbuka, GPS/Location Services aktif di pengaturan HP.';
-    else if (err.code === 3) pesan = 'Waktu tunggu GPS habis. Coba lagi di ruang terbuka, atau gunakan mode simulasi.';
-    else pesan = 'GPS gagal: ' + err.message;
+    gpsStatus='gagal'; let pesan='';
+    if(err.code===1) pesan='Akses lokasi DITOLAK. Klik ikon \u{1F510} di address bar \u2192 Izinkan Lokasi \u2192 muat ulang halaman.';
+    else if(err.code===2) pesan='Sinyal GPS tidak tersedia. Pastikan di ruang terbuka, GPS/Location Services aktif.';
+    else if(err.code===3) pesan='Waktu tunggu GPS habis. Coba lagi di ruang terbuka, atau gunakan mode simulasi.';
+    else pesan='GPS gagal: '+err.message;
     tampilGagal(pesan);
   }, {enableHighAccuracy:true, maximumAge:1000, timeout:20000});
 }
@@ -132,41 +169,44 @@ function tampilGagal(pesan){
     `<button onclick="mulaiSimulasi()" style="border:none;border-radius:10px;padding:12px 18px;font-weight:800;background:#0E7490;color:#fff;cursor:pointer;font-size:13px">\u{1F9EA} Coba Mode Simulasi (tanpa GPS)</button>`);
 }
 function mulaiSimulasi(){
-  gpsStatus = 'simulasi';
-  lt.aktif = true;
+  gpsStatus='simulasi'; lt.aktif=true;
   tampilInfo('\u{1F9EA} <b>MODE SIMULASI AKTIF</b> \u2014 meter bertambah otomatis 80m/detik untuk testing.<br><small>Untuk latihan nyata: buka di HP dengan GPS aktif</small>');
-  simTimer = setInterval(()=>{
-    if(!lt.aktif) { clearInterval(simTimer); return; }
-    lt.meter += 80;
-    const pct=Math.min(100,Math.round(lt.meter/lt.target*100));
-    document.getElementById('runBar').style.width=pct+'%';
-    tampilInfo(`\u{1F9EA} SIMULASI \u00b7 <b>${Math.round(lt.meter).toLocaleString('id-ID')} m</b> / ${lt.target.toLocaleString('id-ID')} m (${pct}%)`);
-    if (pct>=100) { stop(true); }
-  }, 1000);
+  simTimer=setInterval(()=>{ if(!lt.aktif){clearInterval(simTimer);return;} lt.meter+=80; const pct=Math.min(100,Math.round(lt.meter/lt.target*100)); document.getElementById('runBar').style.width=pct+'%'; tampilInfo(`\u{1F9EA} SIMULASI \u00b7 <b>${Math.round(lt.meter).toLocaleString('id-ID')} m</b> / ${lt.target.toLocaleString('id-ID')} m (${pct}%)`); if(pct>=100) stop(true); },1000);
 }
-let simTimer = null;
 async function stop(klaim){
   if(!lt.aktif) return;
-  lt.aktif=false; if(watch!=null) navigator.geolocation.clearWatch(watch);
+  lt.aktif=false; if(watch!=null) navigator.geolocation.clearWatch(watch); if(simTimer){clearInterval(simTimer);simTimer=null;}
   const selesai = lt.meter>=lt.target || klaim;
-  const r = await fetch('/api/latihan',{method:'POST',headers:{'content-type':'application/json'},
-    body:JSON.stringify({sesiId:localStorage.getItem('tbk_sesi_latihan')||'',mode:'latihan',nama:nama(),targetM:lt.target,jarakM:Math.round(lt.meter),durasiS:Math.round((Date.now()-lt.t0)/1000),selesai})});
+  const body = { sesiId:(localStorage.getItem('tbk_sesi_latihan')||''), mode:'latihan', nama:nama(), targetM:lt.target, jarakM:Math.round(lt.meter), durasiS:Math.round((Date.now()-lt.t0)/1000), selesai, ritual:lt.ritual };
+  if(TID) body.tid = TID;
+  const r = await fetch('/api/latihan',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
   const d = await r.json();
   document.getElementById('runInfo').innerHTML = selesai
     ? `🎉 <b>Target tercapai!</b> ${Math.round(lt.meter).toLocaleString('id-ID')} m — ${lt.judul}. MasyaAllah, fisik Anda siap!`
     : `Tersimpan ${Math.round(lt.meter).toLocaleString('id-ID')} m (target ${lt.target.toLocaleString('id-ID')} m). Lanjutkan lain kali, yang penting rutin.`;
+  document.getElementById('hasilLat') && (document.getElementById('hasilLat').textContent = '✅ Tersimpan');
   setTimeout(()=>{ document.getElementById('run').style.display='none'; }, 6000);
   muatRiwayat();
 }
 async function muatRiwayat(){
+  if(TID){
+    const r = await fetch('/api/latihan/me?tid='+encodeURIComponent(TID)); const d = await r.json();
+    if(d.ok){ RECORDS = d.latihan||[]; renderDaftar(); }
+    const mine = (d.latihan||[]).slice(0,10);
+    document.getElementById('riwayat').innerHTML = mine.length
+      ? mine.map(x=>`${new Date(x.waktu).toLocaleDateString('id-ID')} — <b>${Math.round(x.jarak_m).toLocaleString('id-ID')} m</b> ${x.selesai?'✅':''} (target ${x.target_m.toLocaleString('id-ID')} m)`).join('<br>')
+      : 'Belum ada.';
+    return;
+  }
   const sesi = localStorage.getItem('tbk_sesi_latihan');
   const d = await (await fetch('/api/latihan'+(sesi?'?sesi='+sesi:''))).json();
   const mine = (d.latihan||[]).filter(x=>(x.nama||'').toLowerCase()===nama().toLowerCase()).slice(0,8);
   document.getElementById('riwayat').innerHTML = mine.length
-    ? mine.map(x=>`${new Date(x.waktu).toLocaleDateString('id-ID')} — <b>${x.jarak_m.toLocaleString('id-ID')} m</b> ${x.selesai?'✅':''} (target ${x.target_m.toLocaleString('id-ID')} m)`).join('<br>')
+    ? mine.map(x=>`${new Date(x.waktu).toLocaleDateString('id-ID')} — <b>${Math.round(x.jarak_m).toLocaleString('id-ID')} m</b> ${x.selesai?'✅':''} (target ${x.target_m.toLocaleString('id-ID')} m)`).join('<br>')
     : 'Belum ada.';
 }
-muatRiwayat();
+let gpsStatus = 'idle';
+initMe();
 </script>
 </body>
 </html>
