@@ -314,15 +314,20 @@ export default {
     /* ---------- LATIHAN JALAN MANDIRI ---------- */
     if (path === '/api/latihan' && request.method === 'POST') {
       const b = await request.json();
-      if (!b || !b.jamaahId) return j({ ok: false }, 400);
       await DB.prepare('CREATE TABLE IF NOT EXISTS latihan (id INTEGER PRIMARY KEY AUTOINCREMENT, jamaah_id TEXT NOT NULL, target_m INTEGER, jarak_m REAL, durasi_s INTEGER, selesai INTEGER DEFAULT 0, waktu TEXT NOT NULL)').run();
-      await DB.prepare('INSERT INTO latihan (jamaah_id, target_m, jarak_m, durasi_s, selesai, waktu) VALUES (?,?,?,?,?,?)')
-        .bind(b.jamaahId, Math.round(b.targetM || 0), Math.round(b.jarakM || 0), Math.round(b.durasiS || 0), b.selesai ? 1 : 0, nowISO()).run();
-      const tot = await DB.prepare('SELECT SUM(jarak_m) tot, COUNT(*) sesi FROM latihan WHERE jamaah_id=?').bind(b.jamaahId).first();
-      return j({ ok: true, totalMeter: Math.round(tot.tot || 0), sesi: tot.sesi });
+      try { await DB.prepare('ALTER TABLE latihan ADD COLUMN nama TEXT').run(); } catch (e) {}
+      const jid = (b && b.jamaahId) || '';
+      const nm = ((b && b.nama) || '').slice(0, 60);
+      if (!jid && !nm) return j({ ok: false, error: 'jamaahId atau nama wajib' }, 400);
+      await DB.prepare('INSERT INTO latihan (jamaah_id, nama, target_m, jarak_m, durasi_s, selesai, waktu) VALUES (?,?,?,?,?,?,?)')
+        .bind(jid, nm, Math.round(b.targetM || 0), Math.round(b.jarakM || 0), Math.round(b.durasiS || 0), b.selesai ? 1 : 0, nowISO()).run();
+      const tot = await DB.prepare('SELECT SUM(jarak_m) tot, COUNT(*) sesi FROM latihan WHERE jamaah_id=?').bind(jid).first();
+      const totNama = await DB.prepare('SELECT SUM(jarak_m) tot, COUNT(*) sesi FROM latihan WHERE nama=?').bind(nm).first();
+      const sumber = jid ? tot : totNama;
+      return j({ ok: true, totalMeter: Math.round((sumber && sumber.tot) || 0), sesi: (sumber && sumber.sesi) || 0 });
     }
     if (path === '/api/latihan' && request.method === 'GET') {
-      const { results } = await DB.prepare('SELECT l.*, j.nama FROM latihan l LEFT JOIN jamaah j ON j.id=l.jamaah_id ORDER BY l.id DESC LIMIT 100').all();
+      const { results } = await DB.prepare('SELECT l.*, COALESCE(l.nama, j.nama) AS nama FROM latihan l LEFT JOIN jamaah j ON j.id=l.jamaah_id ORDER BY l.id DESC LIMIT 100').all();
       return j({ latihan: results || [] });
     }
 

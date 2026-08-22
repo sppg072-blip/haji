@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Latihan Mandiri Jamaah — IPHI TAMBAKROMO</title>
+<style>
+:root{--hijau:#0B5D3B;--emas:#B48A2F;--merah:#B4232A}
+*{box-sizing:border-box;margin:0;font-family:system-ui,'Segoe UI',sans-serif}
+body{background:#EEF3F0;color:#1F2A25;padding:14px;max-width:640px;margin:0 auto}
+header{background:linear-gradient(120deg,var(--hijau),#12855A);color:#fff;border-radius:16px;padding:16px;text-align:center}
+header h1{font-size:16px} header small{opacity:.85;font-size:11px}
+.kotak{background:#fff;border:1px solid #D8E2DC;border-radius:14px;padding:14px;margin-top:10px}
+.kotak h3{font-size:12.5px;color:var(--hijau);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px}
+input{width:100%;padding:11px;border:1px solid #D8E2DC;border-radius:10px;font-size:13px}
+.lat{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px dashed #D8E2DC}
+.lat b{font-size:12.5px;display:block}
+.lat small{font-size:10.5px;color:#5A6B62;line-height:1.5;display:block}
+.lat .m{font-size:13px;font-weight:900;color:var(--hijau);white-space:nowrap}
+.lat button{border:none;border-radius:9px;background:var(--hijau);color:#fff;font-weight:800;padding:9px 13px;font-size:11.5px;cursor:pointer}
+#run{display:none;position:sticky;top:8px;z-index:5;background:#fff;border:2px solid var(--hijau);border-radius:14px;padding:14px;box-shadow:0 8px 24px rgba(11,40,25,.2)}
+.bar{background:#D7E8E0;border-radius:999px;height:16px;overflow:hidden;margin:8px 0}
+.bar>div{height:100%;width:0%;background:var(--hijau);transition:width .5s}
+#runInfo{font-size:12px;line-height:1.6}
+.riwayat{font-size:11.5px;color:#4A5B52;line-height:1.7}
+.catatan{font-size:10.5px;color:#5A6B62;line-height:1.6}
+</style>
+</head>
+<body>
+<header>
+  <h1>🥾 Latihan Mandiri Jamaah — IPHI TAMBAKROMO</h1>
+  <small>Kec. Tambakromo · Kab. Pati · Jawa Tengah · Indonesia — persiapan fisik menuju Baitullah</small>
+</header>
+
+<div class="kotak">
+  <h3>👤 Nama Anda (untuk pencatatan pembimbing)</h3>
+  <input id="namaPeserta" placeholder="mis. Hj. Aminah — Regu 1" onchange="simpanNama()">
+</div>
+
+<div class="kotak">
+  <h3>🕋 Daftar Latihan — urutan ibadah haji & jarak nyata</h3>
+  <div id="daftarLatihan"></div>
+  <p class="catatan" style="margin-top:8px">Titik berangkat: <b>Hotel Novotel Makkah Thakher City (±2,5 km dari Masjidil Haram)</b> — kampung haji Indonesia. Jarak antar tempat mengikuti kalibrasi pembina; jarak ritual (tawaf/sa'i) memakai standar garis terluar. Jalan ke mana pun boleh — putaran keliling pun sah, yang dihitung meter langkah Anda.</p>
+</div>
+
+<div id="run">
+  <b style="color:var(--hijau)" id="runJudul">—</b>
+  <div class="bar"><div id="runBar"></div></div>
+  <div id="runInfo">0 m</div>
+  <div style="display:flex;gap:8px;margin-top:8px">
+    <button style="flex:1;border:none;border-radius:10px;padding:13px;font-weight:800;background:#EDF1EF;color:#33423B" onclick="stop(false)">⏸ Selesai & Simpan</button>
+    <button style="flex:1;border:none;border-radius:10px;padding:13px;font-weight:800;background:var(--merah);color:#fff" onclick="stop(true)">🏁 Tercapai!</button>
+  </div>
+</div>
+
+<div class="kotak">
+  <h3>📜 Riwayat latihan Anda</h3>
+  <div id="riwayat" class="riwayat">Belum ada.</div>
+</div>
+
+<script>
+const LATIHAN = [
+  ['Jalan Hotel → Masjidil Haram', 'Novotel Thakher City → Haram (naik shuttle/jeep umumnya; latih kakinya juga)', 2500],
+  ['Tawaf 7 putaran — garis TERLUAR', 'Mengelilingi Ka\u2019bah 7x di barisan paling luar (ramai): total ±2 km berjalan pelan', 2000],
+  ['Sa\u2019i Safa–Marwah 7 lintasan', 'Bukit Safa ↔ Marwah bolak-balik 7x: ±3,5 km total — latihan terberat sehari penuh', 3500],
+  ['Hotel → Mina (Hari Tarwiyah)', 'Biasanya bus; latihan opsional untuk stamina', 8000],
+  ['Mina → Arafah (Wukuf)', 'Bus; jarak jauh — cukup latihan sebagian bila ingin', 14000],
+  ['Arafah → Muzdalifah (malam mabit)', 'Sering DILALUI JALAN KAKI malam hari — prioritas latihan!', 6000],
+  ['Muzdalifah → Mina (Jumrah Aqabah)', 'Jalan kaki pagi buta membawa bekal jumrah — prioritas!', 3000],
+  ['Mina → Masjidil Haram (Tawaf Ifadah)', 'Perjalanan Nafar, umumnya kendaraan', 8000],
+  ['Tawaf Wada\u2019 (perpisahan)', '7 putaran terakhir sebelum pulang tanah air', 2000],
+];
+let lt = { aktif:false, target:0, meter:0, t0:0, akhir:null, judul:'' };
+let watch = null;
+
+function simpanNama(){ localStorage.setItem('tbk_nama', document.getElementById('namaPeserta').value.trim()); }
+function nama(){ return localStorage.getItem('tbk_nama') || ''; }
+document.getElementById('namaPeserta').value = nama();
+
+document.getElementById('daftarLatihan').innerHTML = LATIHAN.map((x,i)=>`
+  <div class="lat">
+    <div style="flex:1"><b>${i+1}. ${x[0]}</b><small>${x[1]}</small></div>
+    <div class="m">${x[2].toLocaleString('id-ID')} m</div>
+    <button onclick="mulai(${i})">Mulai</button>
+  </div>`).join('');
+
+function mulai(i){
+  if (!nama()) { alert('Isi dulu nama Anda di kotak paling atas — supaya pembimbing tahu yang latihan itu Anda.'); document.getElementById('namaPeserta').focus(); return; }
+  if (!navigator.geolocation) { alert('GPS tidak didukung perangkat ini'); return; }
+  const L = LATIHAN[i];
+  lt = { aktif:true, target:L[2], meter:0, t0:Date.now(), akhir:null, judul:L[0] };
+  document.getElementById('run').style.display='';
+  document.getElementById('runJudul').textContent = '🥾 ' + L[0] + ' — target ' + L[2].toLocaleString('id-ID') + ' m';
+  window.scrollTo({top:0,behavior:'smooth'});
+  watch = navigator.geolocation.watchPosition(p=>{
+    if(!lt.aktif) return;
+    const c=p.coords;
+    if(lt.akhir){
+      const R=6371000,r=Math.PI/180,dLa=(c.latitude-lt.akhir.lat)*r,dLo=(c.longitude-lt.akhir.lng)*r;
+      const x=Math.sin(dLa/2)**2+Math.cos(lt.akhir.lat*r)*Math.cos(c.latitude*r)*Math.sin(dLo/2)**2;
+      const d=R*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x));
+      const dt=(p.timestamp-lt.akhir.ts)/1000;
+      if(d>=8 && dt>0 && (d/dt)<2.5){ lt.meter+=d; lt.akhir={lat:c.latitude,lng:c.longitude,ts:p.timestamp}; }
+    } else lt.akhir={lat:c.latitude,lng:c.longitude,ts:p.timestamp};
+    const pct=Math.min(100,Math.round(lt.meter/lt.target*100));
+    document.getElementById('runBar').style.width=pct+'%';
+    document.getElementById('runInfo').innerHTML=`Telah berjalan <b>${Math.round(lt.meter).toLocaleString('id-ID')} m</b> dari ${lt.target.toLocaleString('id-ID')} m (${pct}%) — arah bebas, yang penting kakinya jalan`;
+  },()=>{},{enableHighAccuracy:true,maximumAge:1000});
+}
+async function stop(klaim){
+  if(!lt.aktif) return;
+  lt.aktif=false; if(watch!=null) navigator.geolocation.clearWatch(watch);
+  const selesai = lt.meter>=lt.target || klaim;
+  const r = await fetch('/api/latihan',{method:'POST',headers:{'content-type':'application/json'},
+    body:JSON.stringify({nama:nama(),targetM:lt.target,jarakM:Math.round(lt.meter),durasiS:Math.round((Date.now()-lt.t0)/1000),selesai})});
+  const d = await r.json();
+  document.getElementById('runInfo').innerHTML = selesai
+    ? `🎉 <b>Target tercapai!</b> ${Math.round(lt.meter).toLocaleString('id-ID')} m — ${lt.judul}. MasyaAllah, fisik Anda siap!`
+    : `Tersimpan ${Math.round(lt.meter).toLocaleString('id-ID')} m (target ${lt.target.toLocaleString('id-ID')} m). Lanjutkan lain kali, yang penting rutin.`;
+  setTimeout(()=>{ document.getElementById('run').style.display='none'; }, 6000);
+  muatRiwayat();
+}
+async function muatRiwayat(){
+  const d = await (await fetch('/api/latihan')).json();
+  const mine = (d.latihan||[]).filter(x=>(x.nama||'').toLowerCase()===nama().toLowerCase()).slice(0,8);
+  document.getElementById('riwayat').innerHTML = mine.length
+    ? mine.map(x=>`${new Date(x.waktu).toLocaleDateString('id-ID')} — <b>${x.jarak_m.toLocaleString('id-ID')} m</b> ${x.selesai?'✅':''} (target ${x.target_m.toLocaleString('id-ID')} m)`).join('<br>')
+    : 'Belum ada.';
+}
+muatRiwayat();
+</script>
+</body>
+</html>
