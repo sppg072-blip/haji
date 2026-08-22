@@ -199,6 +199,23 @@ async function skema(DB) {
   await DB.prepare('CREATE INDEX IF NOT EXISTS idx_jamaah_latihan_token ON jamaah(latihan_token)').run();
 }
 
+/* Beri posisi awal semua jamaah di sekitar titik (check-in di Markas/Hotel)
+   supaya dashboard/peta langsung terisi saat pindah lokasi atau buat sesi baru.
+   paksa=false -> lewati bila sesi sudah punya posisi (jangan dobel/random ulang). */
+async function posisiAwalJamaah(DB, mode, sesiId, lat, lng, radiusM, paksa) {
+  if (!paksa) {
+    const ada = await DB.prepare('SELECT COUNT(*) c FROM posisi WHERE sesi_id=? AND mode=?').bind(sesiId, mode).first();
+    if (ada && ada.c) return 0;
+  }
+  const { results } = await DB.prepare('SELECT id FROM jamaah').all();
+  const rDeg = Math.max(Number(radiusM) || 60, 40) / 111320;
+  for (const m of (results || [])) {
+    await catatPosisiKejadian(DB, mode, sesiId, m.id,
+      lat + (Math.random() - .5) * 2 * rDeg, lng + (Math.random() - .5) * 2 * rDeg, 'checkin', 15);
+  }
+  return (results || []).length;
+}
+
 const ZONA_MAKKAH = [
   ['z_haram', 'Masjidil Haram', 21.42251, 39.82616, 450, '#B4232A'],
   ['z_mina', 'Mina (Area Tenda)', 21.41333, 39.89389, 1500, '#12855A'],
@@ -521,6 +538,16 @@ async function tangani(request, env) {
         await DB.prepare('INSERT INTO sesi (id, nama, mode, regu, waktu) VALUES (?,?,?,?,?)')
           .bind(sesiId, 'Sesi Latihan', 'latihan', b.regu || '', nowISO()).run();
       }
+      // bila zona sudah ada (mis. hasil kalibrasi) & bukan paksa -> PERTAHANKAN,
+      // cukup pastikan jamaah punya posisi awal (dulu: tiap ganti mode, zona kalibrasi ter-reset ulang)
+      if (!b.paksa) {
+        const zonAda = await DB.prepare('SELECT COUNT(*) c FROM zona WHERE sesi_id=? AND mode=?').bind(sesiId, 'latihan').first();
+        if (zonAda && zonAda.c) {
+          const h = await DB.prepare("SELECT lat, lng, radius FROM zona WHERE sesi_id=? AND mode=? AND id='z_hotel'").bind(sesiId, 'latihan').first();
+          if (h) await posisiAwalJamaah(DB, 'latihan', sesiId, h.lat, h.lng, h.radius);
+          return j({ ok: true, mode: 'latihan', sesiId, sudahAda: true });
+        }
+      }
       // hapus zona latihan utk sesi ini, lalu buat ulang proporsional
       await DB.prepare('DELETE FROM zona WHERE sesi_id=? AND mode=?').bind(sesiId, 'latihan').run();
       const lat = b.lat, lng = b.lng;
@@ -536,6 +563,8 @@ async function tangani(request, env) {
       ];
       for (const z of zonaLatihan) await DB.prepare('INSERT INTO zona (id, sesi_id, mode, nama, lat, lng, radius, warna) VALUES (?,?,?,?,?,?,?,?)')
         .bind(z[0], sesiId, 'latihan', z[1], z[2], z[3], z[4], z[5]).run();
+      // posisi awal jamaah: check-in di Markas/Hotel agar dashboard & peta tidak kosong
+      await posisiAwalJamaah(DB, 'latihan', sesiId, lat, lng, 60);
       return j({ ok: true, mode: 'latihan', sesiId, pusat: { lat, lng } });
     }
 
@@ -549,6 +578,8 @@ async function tangani(request, env) {
         .bind(z[0], sesiId, 'nyata', z[1], z[2], z[3], z[4], z[5]).run();
       await DB.prepare('INSERT INTO kejadian (sesi_id, mode, jamaah_id, tipe, zona, keterangan, waktu) VALUES (?,?,?,?,?,?,?)')
         .bind(sesiId, 'nyata', null, 'checkin', null, 'Zona direset ke koordinat asli Makkah', nowISO()).run();
+      // pastikan jamaah punya posisi awal (diisi hanya bila belum ada)
+      await posisiAwalJamaah(DB, 'nyata', 'live', 21.4265, 39.8187, 250);
       return j({ ok: true, mode: 'nyata', sesiId });
     }
 
@@ -567,6 +598,8 @@ async function tangani(request, env) {
         await DB.prepare('DELETE FROM zona WHERE sesi_id=? AND mode=?').bind('live', 'nyata').run();
         for (const z of ZONA_MAKKAH) await DB.prepare('INSERT INTO zona (id, sesi_id, mode, nama, lat, lng, radius, warna) VALUES (?,?,?,?,?,?,?,?)')
           .bind(z[0], 'live', 'nyata', z[1], z[2], z[3], z[4], z[5]).run();
+        // pastikan jamaah punya posisi awal di Hotel Makkah (diisi hanya bila belum ada)
+        await posisiAwalJamaah(DB, 'nyata', 'live', 21.4265, 39.8187, 250);
         return j({ ok: true, mode: 'nyata', lokasi, sesiId: 'live', pusat: { lat: 21.42251, lng: 39.82616 } });
       }
       // Tracking di Indonesia: sesi nyata 'live-ind' + zona proporsional di posisi
@@ -586,6 +619,8 @@ async function tangani(request, env) {
       ];
       for (const z of zonaTrack) await DB.prepare('INSERT INTO zona (id, sesi_id, mode, nama, lat, lng, radius, warna) VALUES (?,?,?,?,?,?,?,?)')
         .bind(z[0], sesiId, 'nyata', z[1], z[2], z[3], z[4], z[5]).run();
+      // posisi awal jamaah: check-in di Markas/Hotel (paksa -> ikut lokasi baru)
+      await posisiAwalJamaah(DB, 'nyata', sesiId, lat, lng, 80, true);
       return j({ ok: true, mode: 'nyata', lokasi, sesiId, pusat: { lat, lng } });
     }
 

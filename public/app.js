@@ -528,7 +528,7 @@ function muatSesiLatihan() { muatSesi(); }
    Langsung terbang ke posisi begitu GPS jadi; bila GPS gagal -> fallback perkiraan + notifikasi.
    Ada penanda agar tidak dobel-jalan bila dipanggil berkali (mis. tombol + bukaKal). */
 let zonaInitJalan = false;
-async function initZonaLatihanAuto() {
+async function initZonaLatihanAuto(paksa) {
   if (zonaInitJalan) return;
   zonaInitJalan = true;
   try {
@@ -537,11 +537,12 @@ async function initZonaLatihanAuto() {
     gambarPosisiSaya(pos.lat, pos.lng, pos.akurasi);
     if (peta) peta.flyTo([pos.lat, pos.lng], 13);   // umpan balik instan, tak menunggu API
     if (!S.sesiLatihan) await buatSesi();
-    const r = await api('/api/zone/init', { method:'POST', body: JSON.stringify({ lat: pos.lat, lng: pos.lng, sesiId: S.sesiLatihan, regu: (S.sesi && S.sesi.regu) || '' }) });
+    const r = await api('/api/zone/init', { method:'POST', body: JSON.stringify({ lat: pos.lat, lng: pos.lng, sesiId: S.sesiLatihan, regu: (S.sesi && S.sesi.regu) || '', paksa: !!paksa }) });
     if (r.ok) {
       S.sesiLatihan = r.sesiId;
       await polling(true);
-      toast(pos.fallback
+      if (r.sudahAda) { /* zona (kalibrasi) dipertahankan, hanya pastikan posisi jamaah terisi */ }
+      else toast(pos.fallback
         ? '⚠️ GPS tak terbaca — zona simulasi dipasang di perkiraan (Semarang). Gunakan 🎯 Kalibrasi Titik untuk menyesuaikan.'
         : '✅ Zona simulasi otomatis di sekitar posisi Anda', !!pos.fallback);
     } else {
