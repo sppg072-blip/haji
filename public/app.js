@@ -429,6 +429,7 @@ async function muatProgres(){
   const d = await api('/api/latihan/progres' + (sesi ? '?sesi='+sesi : '') );
   if(!d.ok){ const el=document.getElementById('hasilProgres'); if(el) el.textContent='⚠️ '+(d.error||'gagal'); return; }
   const el = document.getElementById('hasilProgres'); if(el) el.textContent = (d.total||0)+' jamaah · sesi '+(d.sesiId||'-')+(d.fallback?' (menampilkan SEMUA sesi — sesi aktif kosong)':'');
+  const bolehReset = S.sesi && ['admin','ketrom','ketua-regu'].includes(S.sesi.peran);
   const rows = d.rows || [];
   const tbody = document.querySelector('#tabelProgres tbody');
   tbody.innerHTML = rows.map(m=>{
@@ -437,8 +438,17 @@ async function muatProgres(){
       const i=Number(k); const nama = (i>=0 && i<RITUAL_NAMA.length)?RITUAL_NAMA[i]:('#'+k);
       return `<span style="display:inline-block;background:#E8F1EC;color:var(--hijau);border-radius:6px;padding:2px 6px;margin:1px 3px 1px 0;font-size:9.5px;font-weight:700">${nama} ${per[k].meter.toLocaleString('id-ID')}m${per[k].sesi>1?' ×'+per[k].sesi:''}</span>`;
     }).join('');
-    return `<tr><td><b>${esc(m.nama)}</b><br><small style="color:var(--abu)">${esc(m.regu||'—')} ${m.punya_gelang?' · ⌚':''}</small></td><td><b>${m.meter.toLocaleString('id-ID')} m</b>${m.meter?'':' <small style="color:var(--merah)">belum</small>'}</td><td>${m.sesi}</td><td style="max-width:260px;font-size:10px;line-height:1.7">${list||'—'}</td></tr>`;
-  }).join('') || '<tr><td colspan=4 style="text-align:center;color:var(--abu)">Belum ada data latihan pada sesi ini.</td></tr>';
+    const nmEsc = esc(m.nama).replace(/'/g,"\\'");
+    return `<tr><td><b>${esc(m.nama)}</b><br><small style="color:var(--abu)">${esc(m.regu||'—')} ${m.punya_gelang?' · ⌚':''}</small></td><td><b>${m.meter.toLocaleString('id-ID')} m</b>${m.meter?'':' <small style="color:var(--merah)">belum</small>'}</td><td>${m.sesi}</td><td style="max-width:260px;font-size:10px;line-height:1.7">${list||'—'}</td><td>${bolehReset?`<button class="abtn abtn-hapus" title="Bersihkan histori latihan (mulai dari awal)" onclick="resetLatihan('${encodeURIComponent(m.jamaah_id)}','${nmEsc}')">🔄</button>`:''}</td></tr>`;
+  }).join('') || '<tr><td colspan=5 style="text-align:center;color:var(--abu)">Belum ada data latihan pada sesi ini.</td></tr>';
+}
+/* Bersihkan SEMUA histori latihan seorang jamaah (semua sesi) — mulai dari awal */
+async function resetLatihan(id,nama){
+  id = decodeURIComponent(id);
+  if(!confirm('Bersihkan SEMUA histori latihan '+nama+' (semua sesi) dan mulai dari awal?\nTindakan ini tidak dapat dibatalkan.')) return;
+  const r = await api('/api/latihan/reset',{method:'POST',body:JSON.stringify({jamaahId:id})});
+  if(r.ok){ toast('🔄 Histori '+nama+' dibersihkan ('+r.terhapus+' catatan)'); muatProgres(); polling(); }
+  else toast('Gagal: '+(r.error||''), true);
 }
 
 /* ---------- CHECKIN / SOS ---------- */

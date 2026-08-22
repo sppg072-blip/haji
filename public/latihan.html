@@ -73,6 +73,7 @@ input{width:100%;padding:11px;border:1px solid #D8E2DC;border-radius:10px;font-s
 <div class="kotak">
   <h3>📜 Riwayat latihan Anda</h3>
   <div id="riwayat" class="riwayat">Belum ada.</div>
+  <button id="btnReset" style="display:none;margin-top:10px;width:100%;border:1px dashed var(--merah);border-radius:10px;padding:11px;font-weight:800;font-size:12px;color:var(--merah);background:#fff;cursor:pointer" onclick="resetHistori()">🔄 Mulai dari Awal — bersihkan histori</button>
 </div>
 
 <script>
@@ -139,6 +140,22 @@ function pusatkan(){
 function simpanNama(){ localStorage.setItem('tbk_nama', document.getElementById('namaPeserta').value.trim()); }
 function nama(){ return JAMAAH ? JAMAAH.nama : (localStorage.getItem('tbk_nama') || ''); }
 
+/* ---- bersihkan histori sendiri (mode personal dgn tautan) ---- */
+async function resetHistori(){
+  if(!TID){ toast('Khusus tautan latihan pribadi', true); return; }
+  const rek = (RECORDS||[]).length;
+  if(!rek){ toast('Histori Anda sudah kosong'); return; }
+  if(!confirm('Bersihkan SEMUA histori latihan Anda ('+rek+' catatan) dan mulai dari awal?\nTindakan ini tidak dapat dibatalkan.')) return;
+  try{
+    const r = await fetch('/api/latihan/reset',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({tid:TID})});
+    const d = await r.json();
+    if(d.ok){
+      RECORDS = []; renderDaftar(); muatRiwayat();
+      toast('🔄 Histori dibersihkan ('+d.terhapus+' catatan) — selamat berlatih dari awal!');
+    } else toast('Gagal: '+(d.error||''), true);
+  }catch(e){ toast('Gagal menghubungi server', true); }
+}
+
 /* ---- render daftar ritual (dengan progres bila mode personal) ---- */
 function renderDaftar(){
   document.getElementById('daftarLatihan').innerHTML = LATIHAN.map((x,i)=>{
@@ -180,6 +197,7 @@ async function initMe(){
     np.style.background = '#F4F8F5';
     const idn = document.getElementById('ident');
     idn.style.display = ''; idn.innerHTML = `👋 Salam kenal, <b>${JAMAAH.nama}</b> — Regu <b>${JAMAAH.regu||'-'}</b>.<br><small>Rutin berlatih dari rumah agar kaki Anda siap menempuh jarak ibadah yang sebenarnya.</small>`;
+    const br = document.getElementById('btnReset'); if (br) br.style.display = '';
     renderDaftar(); muatRiwayat();
   } catch(e){
     // gagal memuat identitas (mis. offline/preview). Tetap render daftar biar tombol tetap bisa dipakai.

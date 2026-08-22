@@ -773,6 +773,33 @@ async function tangani(request, env) {
     }
 
     /* ---------- LATIHAN (odometer, wajah Simulasi) ---------- */
+    /* ---------- RESET HISTORI LATIHAN (mulai dari awal) ----------
+       Dua jalur: jamaah sendiri via tautan pribadi (tid), atau pembimbing
+       (admin/KaRom/KaRu — KaRu hanya regunya). Menghapus semua sesi. */
+    if (path === '/api/latihan/reset' && method === 'POST') {
+      const b = await request.json().catch(() => ({}));
+      let jamaahId = '', nm = '';
+      if (b.tid) {
+        const m = await DB.prepare('SELECT id, nama FROM jamaah WHERE latihan_token=?').bind(String(b.tid)).first();
+        if (!m) return j({ ok: false, error: 'tautan latihan tidak valid' }, 404);
+        jamaahId = m.id; nm = m.nama;
+      } else {
+        if (!USER) return tolak();
+        if (!['admin', 'ketrom', 'ketua-regu'].includes(USER.peran)) return j({ ok: false, error: 'tidak diizinkan' }, 403);
+        jamaahId = String(b.jamaahId || '');
+        const m = jamaahId ? await DB.prepare('SELECT id, nama, regu FROM jamaah WHERE id=?').bind(jamaahId).first() : null;
+        if (!m) return j({ ok: false, error: 'jamaah tidak ditemukan' }, 404);
+        nm = m.nama;
+        if (USER.peran === 'ketua-regu' && String(m.regu || '').trim() !== String(USER.regu || '').trim())
+          return j({ ok: false, error: 'di luar regu Anda' }, 403);
+      }
+      // hapus seluruh riwayat latihan jamaah ini (semua sesi); catatan anonim (tanpa
+      // jamaah_id) dihapus bila namanya sama persis
+      const r = await DB.prepare('DELETE FROM latihan WHERE jamaah_id=? OR (jamaah_id IS NULL AND nama=?)').bind(jamaahId, nm).run();
+      const terhapus = (r && r.meta && r.meta.changes) || 0;
+      return j({ ok: true, terhapus, jamaah: nm });
+    }
+
     if (path === '/api/latihan/progres' && method === 'GET') {
       if (!USER) return tolak();
       const sesiId = (await sesiIdDari(DB, request, 'latihan')) || '';
