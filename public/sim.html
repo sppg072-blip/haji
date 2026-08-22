@@ -35,11 +35,18 @@ small{color:#5A6B62}
 <p style="margin-top:10px"><small>Saat perangkat nyata tersedia: HP jamaah memanggil <code>POST /api/ping</code> (aplikasi Flutter Fase 2), dan gelang BLE dibaca aplikasi regu lalu dikirim ke <code>POST /api/ble</code> — antarmuka server sudah siap dipakai.</small></p>
 </div>
 <script>
+const q = new URLSearchParams(location.search);
+const MODE = q.get('mode') || 'latihan';       // simulator perangkat hanya untuk wajah Simulasi
+const SESI = q.get('sesi') || localStorage.getItem('tbk_sesi_latihan') || '';
+const TOK = localStorage.getItem('tbk_tok') || '';
+if (!TOK) document.getElementById('log').textContent = '⚠️ Login dulu di dashboard untuk memakai simulator.';
+const hd = { 'content-type':'application/json', ...(TOK?{'authorization':'Bearer '+TOK}:{}) };
 const log = s => { const el = document.getElementById('log'); el.textContent += '\n' + s; el.scrollTop = el.scrollHeight; };
 let timer = null;
-async function state(){ return (await (await fetch('/api/state')).json()); }
+async function state(){ return (await (await fetch('/api/state?mode='+MODE+(SESI?'&sesi='+SESI:''),{headers:hd})).json()); }
+const post = (path,b) => fetch(path,{method:'POST',headers:hd,body:JSON.stringify({...b,mode:MODE,sesiId:SESI})}).then(r=>r.json());
 async function mulai(){
-  henti(); log('— simulasi dimulai —'); const s = await state();
+  henti(); log('— simulasi dimulai (mode '+MODE+') —'); const s = await state();
   const tujuan = {}; const zonas = s.zona;
   const acakTujuan = () => { const z = zonas[Math.floor(Math.random()*zonas.length)]; return { lat: z.lat + (Math.random()-.5)*z.radius/70000, lng: z.lng + (Math.random()-.5)*z.radius/70000, nama: z.nama }; };
   s.jamaah.filter(m=>m.punya_hp).forEach(m=>tujuan[m.id]=acakTujuan());
@@ -49,7 +56,7 @@ async function mulai(){
       const p = m.posisi || { lat: 21.4265, lng: 39.8187 };
       const t = tujuan[m.id];
       const lat = p.lat + (t.lat-p.lat)/10 + (Math.random()-.5)*3e-4, lng = p.lng + (t.lng-p.lng)/10 + (Math.random()-.5)*3e-4;
-      const r = await (await fetch('/api/ping',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jamaahId:m.id,lat,lng})})).json();
+      const r = await post('/api/ping',{jamaahId:m.id,lat,lng});
       if (r.zonaSekarang && r.zonaSekarang !== (m.zona==='di luar zona'?null:m.zona)) log(`🟢 ${m.nama} → ${r.zonaSekarang}`);
       if (Math.random()<.04) tujuan[m.id]=acakTujuan();
     }
@@ -57,7 +64,7 @@ async function mulai(){
     if (radar) for (const g of st.jamaah.filter(x=>!x.punya_hp)) {
       const gp = g.posisi || radar.posisi;
       if (Math.hypot(radar.posisi.lat-gp.lat, radar.posisi.lng-gp.lng) < .0023) {
-        const r = await (await fetch('/api/ble',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({beaconId:g.beacon_id,lat:radar.posisi.lat+(Math.random()-.5)*4e-4,lng:radar.posisi.lng+(Math.random()-.5)*4e-4})})).json();
+        const r = await post('/api/ble',{beaconId:g.beacon_id,lat:radar.posisi.lat+(Math.random()-.5)*4e-4,lng:radar.posisi.lng+(Math.random()-.5)*4e-4});
         if (r.ok && Math.random()<.3) log(`⌚ gelang ${g.nama} terlihat radar ${radar.nama}`);
       }
     }
@@ -68,10 +75,10 @@ function henti(){ if(timer){clearInterval(timer);timer=null;log('— simulasi di
 async function acakSOS(){
   const s = await state(); const m = s.jamaah[Math.floor(Math.random()*s.jamaah.length)];
   const p = m.posisi||{lat:21.4225,lng:39.8262};
-  await fetch('/api/sos',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jamaahId:m.id,lat:p.lat,lng:p.lng})});
+  await post('/api/sos',{jamaahId:m.id,lat:p.lat,lng:p.lng});
   log(`🆘 SOS: ${m.nama}`);
 }
-async function reset(){ henti(); await fetch('/api/reset',{method:'POST'}); await fetch('/api/seed',{method:'POST'}); log('— data direset & disemaikan ulang —'); }
+async function reset(){ henti(); await fetch('/api/reset',{method:'POST',headers:hd,body:JSON.stringify({mode:MODE,sesiId:SESI})}); await fetch('/api/seed',{method:'POST'}); log('— data sesi direset & disemaikan ulang —'); }
 </script>
 </body>
 </html>

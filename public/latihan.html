@@ -150,7 +150,7 @@ async function stop(klaim){
   lt.aktif=false; if(watch!=null) navigator.geolocation.clearWatch(watch);
   const selesai = lt.meter>=lt.target || klaim;
   const r = await fetch('/api/latihan',{method:'POST',headers:{'content-type':'application/json'},
-    body:JSON.stringify({nama:nama(),targetM:lt.target,jarakM:Math.round(lt.meter),durasiS:Math.round((Date.now()-lt.t0)/1000),selesai})});
+    body:JSON.stringify({sesiId:localStorage.getItem('tbk_sesi_latihan')||'',mode:'latihan',nama:nama(),targetM:lt.target,jarakM:Math.round(lt.meter),durasiS:Math.round((Date.now()-lt.t0)/1000),selesai})});
   const d = await r.json();
   document.getElementById('runInfo').innerHTML = selesai
     ? `🎉 <b>Target tercapai!</b> ${Math.round(lt.meter).toLocaleString('id-ID')} m — ${lt.judul}. MasyaAllah, fisik Anda siap!`
@@ -159,7 +159,8 @@ async function stop(klaim){
   muatRiwayat();
 }
 async function muatRiwayat(){
-  const d = await (await fetch('/api/latihan')).json();
+  const sesi = localStorage.getItem('tbk_sesi_latihan');
+  const d = await (await fetch('/api/latihan'+(sesi?'?sesi='+sesi:''))).json();
   const mine = (d.latihan||[]).filter(x=>(x.nama||'').toLowerCase()===nama().toLowerCase()).slice(0,8);
   document.getElementById('riwayat').innerHTML = mine.length
     ? mine.map(x=>`${new Date(x.waktu).toLocaleDateString('id-ID')} — <b>${x.jarak_m.toLocaleString('id-ID')} m</b> ${x.selesai?'✅':''} (target ${x.target_m.toLocaleString('id-ID')} m)`).join('<br>')

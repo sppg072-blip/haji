@@ -63,39 +63,35 @@ dialog#dlgLat select,dialog#dlgLat input{width:100%;padding:10px;border:1px soli
   <div class="kaki">Kartu Keselamatan Jamaah — <b>IPHI TAMBAKROMO</b>, Kec. Tambakromo, Kab. Pati, Jawa Tengah, Indonesia · Tracking Amanah Mengawal Barisan · Awasi Kendali Rombongan · Optimalisasi Manajemen Operasional · tunjukkan QR ini kepada ketua regu · data lokasi hanya dikirim saat tombol ditekan</div>
 </div>
 <script>
-const id = new URLSearchParams(location.search).get('id') || 'jm01';
+const q = new URLSearchParams(location.search);
+const id = q.get('id') || 'jm01';
+const MODE = q.get('mode') || 'nyata';          // kartu bisa dipakai di wajah Simulasi & Tracking
+const SESI = q.get('sesi') || (MODE === 'latihan' ? '' : 'live');
 async function init(){
-  const r = await fetch('/api/state'); const d = await r.json();
-  const m = d.jamaah.find(x=>x.id===id); if(!m){document.getElementById('nama').textContent='Jamaah tidak ditemukan';return;}
+  const d = await (await fetch('/api/jamaah/'+encodeURIComponent(id))).json();
+  const m = d.jamaah; if(!m){document.getElementById('nama').textContent='Jamaah tidak ditemukan';return;}
   document.getElementById('nama').textContent = m.nama;
-  document.getElementById('regu').textContent = m.regu;
+  document.getElementById('regu').textContent = (MODE==='latihan'?'🥾 Latihan · ':'') + (m.regu||'');
   const ava = document.getElementById('ava');
   if (m.foto) { ava.innerHTML = '<img src="' + m.foto + '" alt="foto jamaah">'; }
   else ava.textContent = m.nama.replace(/^(H\.|Hj\.)\s*/,'').split(' ').slice(0,2).map(x=>x[0]).join('');
+  if(m.catatan) document.getElementById('regu').textContent += ' · ' + m.catatan;
   if(!m.punya_hp) document.getElementById('tagBle').innerHTML = '<span class="tag-ble">⌚ Pengguna Gelang BLE — tombol di bawah untuk pendamping</span>';
   document.getElementById('info').innerHTML = `
     <div><b>Paspor</b>${m.paspor||'-'}</div><div><b>Usia</b>${m.umur||'-'} th</div>
-    <div><b>Hotel</b>${m.hotel||'-'}</div><div><b>Zona terakhir</b>${m.zona}</div>
-    ${m.catatan?`<div style="grid-column:1/3"><b>Catatan</b>${m.catatan}</div>`:''}
+    <div><b>Hotel</b>${m.hotel||'-'}</div><div><b>Zona terakhir</b>${m.zona||'—'}</div>
     <div style="grid-column:1/3"><b>No. HP</b><a href="https://wa.me/${(m.hp||'').replace(/[^0-9]/g,'').replace(/^0/,'62')}" target="_blank" style="color:#0B5D3B;font-weight:700">${m.hp||'—'} 💬</a></div>`;
   new QRCode(document.getElementById('qr'), { text: location.href, width: 128, height: 128, correctLevel: QRCode.CorrectLevel.M });
 }
-async function kirim(path, lat, lng, metode){
-  const r = await fetch(path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jamaahId:id,lat,lng,metode})});
-  const d = await r.json();
-  document.getElementById('hasil').textContent = d.ok ? '✅ Terkirim — ketua regu telah diberi tahu' : '❌ Gagal mengirim';
+const validasiGPS = cb => !navigator.geolocation ? cb(21.4225,39.8262) : navigator.geolocation.getCurrentPosition(p=>cb(p.coords.latitude,p.coords.longitude),()=>cb(21.4225,39.8262),{enableHighAccuracy:true,timeout:8000,maximumAge:0});
+function kirim(path, lat, lng, metode){
+  fetch(path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({sesiId:SESI,mode:MODE,jamaahId:id,lat,lng,metode})})
+    .then(r=>r.json())
+    .then(d => document.getElementById('hasil').textContent = d.ok ? '✅ Terkirim — ketua regu telah diberi tahu' : '❌ Gagal mengirim')
+    .catch(()=>document.getElementById('hasil').textContent='❌ Gagal mengirim');
 }
-function posisiLalu(cb){
-  if(!navigator.geolocation){ cb(21.4225,39.8262); return; }
-  const opsi={enableHighAccuracy:true,timeout:8000,maximumAge:0};
-  navigator.geolocation.getCurrentPosition(p1=>{
-    if(p1.coords.accuracy && p1.coords.accuracy>60){ /* akurasi jelek: coba sekali lagi */
-      navigator.geolocation.getCurrentPosition(p2=>cb(p2.coords.latitude,p2.coords.longitude),()=>cb(p1.coords.latitude,p1.coords.longitude),opsi);
-    } else cb(p1.coords.latitude,p1.coords.longitude);
-  },()=>cb(21.4225,39.8262),opsi);
-}
-function sayaDiSini(){ posisiLalu((lat,lng)=>kirim('/api/checkin',lat,lng,'kartu-jamaah')); }
-function sos(){ posisiLalu((lat,lng)=>kirim('/api/sos',lat,lng)); }
+function sayaDiSini(){ validasiGPS((lat,lng)=>kirim('/api/checkin',lat,lng,'kartu-jamaah')); }
+function sos(){ validasiGPS((lat,lng)=>kirim('/api/sos',lat,lng)); }
 function kirimPosisiWA(){
   /* OTOMATIS: posisi GPS saat ini + peta, sekali kirim */
   posisiLalu((lat,lng)=>{

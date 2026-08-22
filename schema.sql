@@ -1,31 +1,95 @@
--- IPHI TAMBAKROMO (skema D1)
+-- IPHI TAMBAKROMO (skema D1) — Tracking Amanah Mengawal Barisan
+-- Dimensi mode ('latihan' | 'nyata') + sesi_id memisahkan data simulasi dari data pelacakan nyata.
+
+-- master roster (dipakai untuk Simulasi & Tracking)
 CREATE TABLE IF NOT EXISTS jamaah (
   id TEXT PRIMARY KEY,
   nama TEXT NOT NULL,
   paspor TEXT, hp TEXT, umur INTEGER, regu TEXT, hotel TEXT,
-  punya_hp INTEGER DEFAULT 1,          -- 1 = bawa smartphone aktif (Fase 2), 0 = hanya gelang BLE (Fase 3)
-  beacon_id TEXT,                       -- ID gelang iBeacon (mis. FSC-BP107D)
+  punya_hp INTEGER DEFAULT 1,               -- 1 = bawa smartphone (Fase 2), 0 = hanya gelang BLE (Fase 3)
+  beacon_id TEXT,
   catatan TEXT,
-  foto TEXT                             -- foto jamaah (data-URI JPEG terkompres / URL)
+  foto TEXT,                                -- data-URI JPEG terkompres / URL
+  tahap INTEGER DEFAULT 1                   -- tahap rangkaian ibadah (1..7)
 );
-CREATE TABLE IF NOT EXISTS zona (
+
+-- pengguna (Admin / KaRom / KaRu) — sandi di-hash
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  username TEXT UNIQUE NOT NULL,
+  sandi TEXT,                               -- legacy plaintext (migrasi); sandi_hash dipakai utk akun baru
+  sandi_hash TEXT,
+  salt TEXT,
+  nama TEXT DEFAULT '',
+  peran TEXT NOT NULL,                      -- admin | ketrom | ketua-regu
+  regu TEXT DEFAULT '',
+  aktif INTEGER DEFAULT 1
+);
+
+-- sesi: wajah Simulasi bisa punya banyak sesi latihan; wajah Tracking memakai id 'live'
+CREATE TABLE IF NOT EXISTS sesi (
   id TEXT PRIMARY KEY,
   nama TEXT NOT NULL,
-  lat REAL, lng REAL, radius INTEGER,  -- meter (zona lingkaran)
-  warna TEXT
-);
-CREATE TABLE IF NOT EXISTS posisi (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  jamaah_id TEXT NOT NULL,
-  lat REAL, lng REAL, akurasi INTEGER,
-  sumber TEXT,                          -- ping (app) | checkin | sos | ble (gelang terlihat radar)
+  mode TEXT NOT NULL,                       -- latihan | nyata
+  regu TEXT DEFAULT '',
   waktu TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS zona (
+  id TEXT NOT NULL,
+  sesi_id TEXT NOT NULL,
+  mode TEXT NOT NULL,
+  nama TEXT NOT NULL,
+  lat REAL, lng REAL, radius INTEGER,       -- meter (zona lingkaran)
+  warna TEXT,
+  PRIMARY KEY (sesi_id, id)                 -- id zona boleh berulang antar sesi/wajah
+);
+
+CREATE TABLE IF NOT EXISTS posisi (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  sesi_id TEXT NOT NULL,
+  mode TEXT NOT NULL,
+  jamaah_id TEXT NOT NULL,
+  lat REAL, lng REAL, akurasi INTEGER,
+  sumber TEXT,                              -- ping | checkin | sos | ble
+  waktu TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS kejadian (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
+  sesi_id TEXT NOT NULL,
+  mode TEXT NOT NULL,
   jamaah_id TEXT,
-  tipe TEXT,                            -- masuk_zona | keluar_zona | checkin | sos | ble_terlihat
+  tipe TEXT,                                -- masuk_zona | keluar_zona | checkin | sos | ble_terlihat | tahap
   zona TEXT, keterangan TEXT, waktu TEXT NOT NULL
 );
-CREATE INDEX IF NOT EXISTS idx_posisi_j ON posisi(jamaah_id, id DESC);
-CREATE INDEX IF NOT EXISTS idx_kejadian_w ON kejadian(id DESC);
+
+CREATE TABLE IF NOT EXISTS tahap (
+  urutan INTEGER PRIMARY KEY,
+  nama TEXT NOT NULL,
+  zona_id TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS latihan (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  sesi_id TEXT,
+  mode TEXT DEFAULT 'latihan',
+  jamaah_id TEXT,
+  nama TEXT,
+  target_m INTEGER, jarak_m REAL, durasi_s INTEGER,
+  selesai INTEGER DEFAULT 0,
+  waktu TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS token (
+  token TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  waktu TEXT NOT NULL,
+  expires TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_posisi ON posisi(jamaah_id, id DESC);
+CREATE INDEX IF NOT EXISTS idx_kejadian ON kejadian(id DESC);
+CREATE INDEX IF NOT EXISTS idx_zona_mode ON zona(sesi_id, mode);
+CREATE INDEX IF NOT EXISTS idx_posisi_mode ON posisi(sesi_id, mode, jamaah_id);
+CREATE INDEX IF NOT EXISTS idx_jamaah_beacon ON jamaah(beacon_id);

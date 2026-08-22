@@ -47,24 +47,28 @@ button{border:none;border-radius:10px;padding:11px 16px;font-size:13px;font-weig
 <div class="hal" id="hal"></div>
 <script>
 const SESI = (()=>{try{return JSON.parse(localStorage.getItem('tbk_sesi')||'null')}catch(e){return null}})();
+const TOK = localStorage.getItem('tbk_tok') || '';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 if (!SESI || (SESI.peran!=='admin' && SESI.peran!=='ketrom')){
   document.getElementById('hal').innerHTML = '<div style="background:#fff;border:1px solid #D8E2DC;border-radius:12px;padding:26px;text-align:center;margin:40px auto;max-width:420px">🔒 Cetak massal khusus <b>Admin / KaRom</b>.<br><a href="index.html" style="color:#0B5D3B;font-weight:700">← Masuk lewat Dashboard</a></div>';
+} else if (!TOK){
+  document.getElementById('hal').innerHTML = '<div style="background:#fff;border:1px solid #D8E2DC;border-radius:12px;padding:26px;text-align:center;margin:40px auto;max-width:420px">⚠️ Tidak ada token. Masuk ulang lewat Dashboard.<br><a href="index.html" style="color:#0B5D3B;font-weight:700">← Kembali</a></div>';
 } else {
   (async ()=>{
-    const d = await (await fetch('/api/state')).json();
+    const d = await (await fetch('/api/state?mode=nyata',{headers:{'authorization':'Bearer '+TOK}})).json();
     const host = location.origin;
     document.getElementById('hal').innerHTML = d.jamaah.map(m=>`
       <div class="kkartu">
         <div class="kepala"><div><div class="brand">IPHI TAMBAKROMO</div><div style="font-size:2.7mm;color:#4A5B52">Kec. Tambakromo · Kab. Pati · Jawa Tengah · Indonesia</div></div><span class="peran">${m.punya_hp?'📱 BER-HP':'⌚ GELANG BLE'}</span></div>
         <div class="badan">
-          ${m.foto?`<img class="foto" src="${m.foto}">`:`<div class="foto">${m.nama.replace(/^(H\.|Hj\.)\s*/,'').split(' ').slice(0,2).map(x=>x[0]).join('')}</div>`}
+          ${m.foto?`<img class="foto" src="${esc(m.foto)}">`:`<div class="foto">${esc(m.nama.replace(/^(H\.|Hj\.)\s*/,'').split(' ').slice(0,2).map(x=>x[0]).join(''))}</div>`}
           <div class="tengah">
-            <div class="nama">${m.nama}</div>
+            <div class="nama">${esc(m.nama)}</div>
             <div class="meta">
-              <b>Regu:</b> ${m.regu||'-'}<br>
-              <b>Paspor:</b> ${m.paspor||'-'}<br>
-              <b>Hotel:</b> ${m.hotel||'-'}
-              ${m.catatan?`<br><i>${m.catatan}</i>`:''}
+              <b>Regu:</b> ${esc(m.regu||'-')}<br>
+              <b>Paspor:</b> ${esc(m.paspor||'-')}<br>
+              <b>Hotel:</b> ${esc(m.hotel||'-')}
+              ${m.catatan?`<br><i>${esc(m.catatan)}</i>`:''}
             </div>
           </div>
         </div>
@@ -74,7 +78,7 @@ if (!SESI || (SESI.peran!=='admin' && SESI.peran!=='ketrom')){
         </div>
         <div class="sos">🆘 DARURAT — TEKAN "SOS" DI KARTU DIGITAL · HUBUNGI KETUA REGU</div>
       </div>`).join('');
-    d.jamaah.forEach(m=>{ try { new QRCode(document.getElementById('qr-'+m.id), { text: host+'/jamaah?id='+m.id, width: 120, height: 120, correctLevel: QRCode.CorrectLevel.M }); } catch(e){} });
+    d.jamaah.forEach(m=>{ try { new QRCode(document.getElementById('qr-'+m.id), { text: host+'/jamaah.html?id='+m.id, width: 120, height: 120, correctLevel: QRCode.CorrectLevel.M }); } catch(e){} });
   })();
 }
 </script>

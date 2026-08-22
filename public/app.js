@@ -1,284 +1,350 @@
-/* IPHI TAMBAKROMO dashboard — polling /api/state tiap 3 detik (realtime ringan tanpa WebSocket) */
-let peta, marker = {}, lingkaran = [], state = null, simTimer = null, dlgMode = '';
-let SESI = null;
-try { SESI = JSON.parse(localStorage.getItem('tbk_sesi') || 'null'); } catch (e) {}
+/* IPHI TAMBAKROMO — Tracking Amanah Mengawal Barisan
+   Simulasi (latihan) & Tracking (kenyataan), role-aware, auth token. */
+let peta = null, marker = {}, lingkaran = [], state = null, simTimer = null, dlgMode = '';
 
-function cekSesi() {
-  if (SESI && SESI.peran) return true;
-  document.getElementById('loginOv').style.display = 'flex'; return false;
+const LS = { sesi: 'tbk_sesi', tok: 'tbk_tok', wajah: 'tbk_wajah', sesiLatihan: 'tbk_sesi_latihan' };
+const S = {
+  get sesi(){ try { return JSON.parse(localStorage.getItem(LS.sesi) || 'null'); } catch(e){ return null; } },
+  set sesi(v){ v ? localStorage.setItem(LS.sesi, JSON.stringify(v)) : localStorage.removeItem(LS.sesi); },
+  get tok(){ return localStorage.getItem(LS.tok) || ''; },
+  get wajah(){ return localStorage.getItem(LS.wajah) || 'nyata'; },
+  set wajah(v){ localStorage.setItem(LS.wajah, v); },
+  get sesiLatihan(){ return localStorage.getItem(LS.sesiLatihan) || ''; },
+  set sesiLatihan(v){ v ? localStorage.setItem(LS.sesiLatihan, v) : localStorage.removeItem(LS.sesiLatihan); }
+};
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+async function api(path, opts = {}) {
+  const h = { 'content-type': 'application/json', ...(opts.headers || {}) };
+  if (S.tok) h['authorization'] = 'Bearer ' + S.tok;
+  const r = await fetch(path, { ...opts, headers: h });
+  let d; try { d = await r.json(); } catch(e){ d = { ok:false, error:'respons tidak valid' }; }
+  if (r.status === 401 || (d && d.ok === false && d.error === 'tidak terautentikasi')) { keluar(true); throw new Error('unauthorized'); }
+  return d;
 }
+
+function toast(msg, err = false) {
+  const t = document.getElementById('toast'); if (!t) return;
+  t.textContent = msg; t.classList.toggle('err', err); t.style.opacity = '1';
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.style.opacity = '0', 2600);
+}
+
+/* ---------- AUTH ---------- */
+async function cekSesi() {
+  if (!S.tok) { tampilLogin(); return false; }
+  try {
+    const d = await api('/api/me', { method: 'GET' });
+    if (d.ok) { S.sesi = { peran: d.peran, regu: d.regu, nama: d.nama, user: d.user }; return true; }
+    tampilLogin(); return false;
+  } catch(e){ return false; }
+}
+function tampilLogin() { document.getElementById('loginOv').style.display = 'flex'; }
 async function doLogin() {
   const user = document.getElementById('loginUser').value.trim();
+  const sandi = document.getElementById('loginKode').value;
   if (!user) { document.getElementById('loginErr').textContent = 'Isi nama pengguna'; return; }
-  const r = await fetch('/api/login', { method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ user, sandi: document.getElementById('loginKode').value }) });
+  const r = await fetch('/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ user, sandi }) });
   const d = await r.json();
-  if (!d.ok) { document.getElementById('loginErr').textContent = '❌ ' + d.error; return; }
-  SESI = { peran: d.peran, regu: d.regu, user: d.user, nama: d.nama };
-  localStorage.setItem('tbk_sesi', JSON.stringify(SESI));
-  location.reload();
+  if (!d.ok) { document.getElementById('loginErr').textContent = '❌ ' + (d.error || 'gagal'); return; }
+  if (!d.token) { document.getElementById('loginErr').textContent = '❌ respons login tidak valid'; return; }
+  localStorage.setItem(LS.tok, d.token);
+  S.sesi = { peran: d.peran, regu: d.regu, nama: d.nama, user: d.user };
+  if (d.sandi_default) toast('⚠️ Sandi masih bawaan — segera ganti oleh Admin', true);
+  document.getElementById('loginOv').style.display = 'none';
+  initApp();
 }
-function keluar() { localStorage.removeItem('tbk_sesi'); location.reload(); }
+function keluar(bool) { if (bool !== true) api('/api/logout', { method: 'POST' }).catch(()=>{}); S.sesi = null; localStorage.removeItem(LS.tok); location.reload(); }
 
-function terapkanPeran() {
-  if (!SESI) return;
-  const linkAdminQ = document.querySelector('a[href="admin.html"]');
-  if (linkAdminQ) linkAdminQ.style.display = SESI.peran === 'admin' ? '' : 'none';
-  const linkAdmin = document.getElementById('linkAdmin');
-  if (linkAdmin) linkAdmin.style.display = SESI.peran === 'admin' ? '' : 'none';
-  const stat = document.getElementById('stat');
-  const lbl = { 'ketrom': '🧭 Ketua Rombongan', 'ketua-regu': '🚩 ' + (SESI.user || 'KaRu') + ' · ' + (SESI.regu || '-'), 'admin': '🛂 Admin IPHI' }[SESI.peran] || SESI.user || '';
-  const sesiInfo = document.getElementById('sesiInfo');
-  if (sesiInfo) { sesiInfo.style.display = ''; sesiInfo.textContent = lbl; }
-  const btnKeluar = document.getElementById('btnKeluar');
-  if (btnKeluar) btnKeluar.style.display = '';
-  if (SESI.peran === 'ketua-regu' && state) {
-    const ids = new Set(state.jamaah.filter(m => m.regu === SESI.regu).map(m => m.id));
-    state.jamaah = state.jamaah.filter(m => ids.has(m.id));
-    state.kejadian = state.kejadian.filter(k => !k.jamaah_id || ids.has(k.jamaah_id));
-    Object.keys(marker).forEach(id => { if (!ids.has(id)) { peta.removeLayer(marker[id]); delete marker[id]; } });
-    state.stat.total = state.jamaah.length;
-    state.stat.ble = state.jamaah.filter(m => !m.punya_hp).length;
-    state.stat.diZonaBenar = state.jamaah.filter(m => m.posisi && m.zona !== 'di luar zona').length;
+/* ---------- INIT ---------- */
+function initApp() {
+  const nav = document.getElementById('nav'); nav.style.display = '';
+  document.getElementById('wajahToggle').style.display = '';
+  document.getElementById('topbar').style.display = '';
+  document.querySelector('#loginOv').style.display = 'none';
+  pilihWajah(S.wajah, true);
+  cekMode();
+  renderNav();
+  muatSesiLatihan();
+}
+
+/* ---------- WAJAH ---------- */
+function pilihWajah(w, silent) {
+  S.wajah = w;
+  document.getElementById('modeOv').style.display = 'none';
+  document.getElementById('wSim').classList.toggle('on', w === 'latihan');
+  document.getElementById('wNyata').classList.toggle('on', w === 'nyata');
+  // tag wajah di dashboard
+  const tag = document.getElementById('viewTag');
+  if (tag) tag.textContent = w === 'latihan' ? '🥾 Simulasi' : '🕋 Tracking';
+  // header warna
+  document.documentElement.style.setProperty('--wajah-kepala', w === 'latihan'
+    ? 'linear-gradient(120deg,#0B4F63,#0E7490)' : 'linear-gradient(120deg,#0B5D3B,#12855A)');
+  renderNav();
+  polling(true);
+}
+function cekMode() {
+  if (!S.wajah) document.getElementById('modeOv').style.display = 'flex';
+}
+
+/* ---------- NAV (role-aware) ---------- */
+const VIEW_LABEL = { dash: '🗺️ Dashboard', kelola: '🛂 Kelola Jamaah', pengguna: '👥 Pengguna', simulasi: '🥾 Simulasi' };
+function menuItems() {
+  const p = S.sesi && S.sesi.peran;
+  const w = S.wajah;
+  const items = [];
+  items.push({ v: 'dash', l: '🗺️ Dashboard' });
+  if (p === 'admin') items.push({ v: 'kelola', l: '🛂 Kelola Jamaah' });
+  if (p === 'admin') items.push({ v: 'pengguna', l: '👥 Pengguna' });
+  if (w === 'latihan') {
+    items.push({ v: 'simulasi', l: '🥾 Setup Simulasi' });
+    items.push({ l: '🥾 Latihan Mandiri', href: 'latihan.html' });
+    items.push({ l: '🧪 Simulator', href: 'sim.html' });
+  } else {
+    items.push({ l: '🎯 Kalibrasi', act: 'bukaKal()' });
+    items.push({ l: '🖨️ Kartu Massal', href: 'kartu-semua.html' });
   }
+  return items;
+}
+function renderNav() {
+  const nav = document.getElementById('nav');
+  nav.innerHTML = menuItems().map((it, i) =>
+    it.href ? `<a class="navlink" href="${it.href}" target="_blank">${it.l}</a>`
+    : `<button class="navlink ${it.v === 'dash' && !state ? 'on' : ''}" onclick="${it.act || `tampilView('${it.v}')`}">${it.l}</button>`).join('');
+  // highlight active view
+  nav.querySelectorAll('button.navlink').forEach(b => b.classList.toggle('on', (b.textContent.match(/(Dashboard|Kelola|Pengguna|Simulasi)/) || [])[0] === aktifViewLabel()));
+}
+function aktifViewLabel() {
+  const on = document.querySelector('.view.on'); if (!on) return '';
+  const map = { 'view-dash': 'Dashboard', 'view-kelola': 'Kelola', 'view-pengguna': 'Pengguna', 'view-simulasi': 'Simulasi' };
+  return map[on.id] || '';
+}
+function tampilView(v) {
+  ['view-dash','view-kelola','view-pengguna','view-simulasi'].forEach(id => document.getElementById(id).classList.toggle('on', id === 'view-' + v));
+  renderNav();
+  if (v === 'kelola') muatJamaah();
+  if (v === 'pengguna') muatUsers();
+  if (v === 'simulasi') muatSesi();
+  if (v === 'dash') setTimeout(() => peta && peta.invalidateSize(), 60);
 }
 
-async function seed() { await fetch('/api/seed', { method: 'POST' }); }
+/* ---------- SEED ---------- */
+async function seed() { await fetch('/api/seed', { method: 'POST' }).catch(()=>{}); }
 
-function init() {
+/* ---------- POLLING ---------- */
+const qs = () => '?mode=' + S.wajah + (S.wajah === 'latihan' && S.sesiLatihan ? '&sesi=' + S.sesiLatihan : '');
+async function polling(fresh) {
+  try {
+    const d = await api('/api/state' + qs());
+    state = d;
+    renderSesiInfo();
+    gambarZona(); gambarMarker(); renderDaftar(); renderKejadian(); renderJarak(); renderTahap(); renderStat();
+    if (!document.getElementById('dlg').open) isiDialog();
+  } catch(e){ /* handled */ }
+}
+function renderSesiInfo() {
+  const el = document.getElementById('sesiInfo');
+  const peran = S.sesi && S.sesi.peran;
+  const lbl = { ketrom: '🧭 KaRom', admin: '🛂 Admin', 'ketua-regu': '🚩 ' + (S.sesi.regu || '') }[peran] || '';
+  const w = S.wajah === 'latihan' ? (state && state.sesiId ? ' · sesi ' + state.sesiId : ' · tanpa sesi') : ' · Makkah';
+  el.textContent = (lbl || S.sesi.user) + w;
+}
+
+/* ---------- PETA ---------- */
+function initPeta() {
+  if (typeof L === 'undefined') return; // preview tanpa CDN
   peta = L.map('peta', { zoomControl: true }).setView([21.4190, 39.8550], 12);
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' }).addTo(peta);
-  dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
-  polling(); setInterval(polling, 3000);
 }
-
-async function polling() {
-  const r = await fetch('/api/state'); state = await r.json();
-  terapkanPeran();
-  gambarZona(); gambarMarker(); renderDaftar(); renderKejadian(); renderJarak(); renderTahap(); renderStat();
-  if (!dlg.open) isiDialog();
-}
-
 function gambarZona() {
-  /* gambar ulang bila kumpulan zona berubah (mode latihan <-> makkah) */
+  if (!peta || !state) return;
   const kunci = state.zona.map(z => z.id + z.lat).join('|');
   if (lingkaran.kunci === kunci) return;
   lingkaran.forEach(c => c.remove()); lingkaran = [];
   state.zona.forEach(z => {
     const c = L.circle([z.lat, z.lng], { radius: z.radius, color: z.warna, weight: 2, fillOpacity: 0.08 }).addTo(peta);
-    c.bindTooltip(z.nama, { permanent: true, direction: 'center', className: 'lbl-zona' });
-    lingkaran.push(c);
+    c.bindTooltip(z.nama, { permanent: true, direction: 'center', className: 'lbl-zona' }); lingkaran.push(c);
   });
   lingkaran.kunci = kunci;
   const leg = document.getElementById('legenda');
-  leg.innerHTML = state.zona.map(z => `<div><i style="background:${z.warna}"></i>${z.nama}</div>`).join('') +
-    '<div style="margin-top:4px">🟢 ber-HP (Fase 2) · 🟡 gelang BLE (Fase 3)</div>';
+  if (leg) leg.innerHTML = state.zona.map(z => `<div><i style="background:${z.warna}"></i>${esc(z.nama)}</div>`).join('') +
+    '<div style="margin-top:4px">🟢 ber-HP · 🟡 gelang BLE</div>';
 }
-
 const ikonPin = (warna, emoji) => L.divIcon({
   html: `<div style="width:30px;height:30px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:${warna};border:2.5px solid #fff;box-shadow:0 3px 8px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center"><span style="transform:rotate(45deg);font-size:13px">${emoji}</span></div>`,
-  className: '', iconSize: [30, 30], iconAnchor: [15, 30], popupAnchor: [0, -28]
+  className: '', iconSize: [30,30], iconAnchor: [15,30], popupAnchor: [0,-28]
 });
-
 function gambarMarker() {
+  if (!peta || !state) return;
+  const seen = new Set();
   state.jamaah.forEach(m => {
     if (!m.posisi) return;
+    seen.add(m.id);
     const warna = m.punya_hp ? '#12855A' : '#B48A2F';
     const emoji = sumberEmoji(m.posisi.sumber);
     const wa = waDigits(m.hp);
     const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${m.posisi.lat},${m.posisi.lng}`;
-    const waUrl = wa ? `https://wa.me/${wa}?text=${encodeURIComponent('Assalamualaikum ' + m.nama + ', kami dari tim regu memantau posisi Anda di IPHI TAMBAKROMO.')}` : '';
-    const popup = `${m.foto ? `<img src="${m.foto}" style="width:52px;height:52px;border-radius:9px;object-fit:cover;margin-bottom:4px">` : ''}<b>${m.nama}</b><br><small>${m.punya_hp ? '📱 ber-HP' : '⌚ gelang BLE ' + (m.beacon_id || '')}<br>Sumber: ${m.posisi.sumber} · ${new Date(m.posisi.waktu).toLocaleTimeString('id-ID')}<br>Zona: <b>${m.zona}</b><br><a href="jamaah.html?id=${m.id}" target="_blank">buka kartu 🪪</a></small><br><small>
-      <a href="${mapsUrl}" target="_blank" rel="noopener" style="display:inline-flex;gap:4px;align-items:center;margin-top:4px;text-decoration:none;background:#EFF3EF;border:1px solid #D8E2DC;border-radius:8px;padding:4px 9px;font-weight:700">🗺️ Google Maps</a>
-      ${waUrl ? `<a href="${waUrl}" target="_blank" rel="noopener" style="display:inline-flex;gap:4px;align-items:center;margin-top:4px;text-decoration:none;background:#E7F6EC;border:1px solid #BEE3CC;border-radius:8px;padding:4px 9px;font-weight:700;color:#196A3D">💬 WhatsApp</a>` : ''}
-    </small>`;
+    const waUrl = wa ? `https://wa.me/${wa}?text=${encodeURIComponent('Assalamualaikum ' + m.nama + ', kami memantau posisi Anda di IPHI TAMBAKROMO.')}` : '';
+    const popup = `${m.foto ? `<img src="${esc(m.foto)}" style="width:52px;height:52px;border-radius:9px;object-fit:cover;margin-bottom:4px">` : ''}<b>${esc(m.nama)}</b><br><small>${m.punya_hp ? '📱 ber-HP' : '⌚ gelang BLE ' + esc(m.beacon_id || '')}<br>Sumber: ${esc(m.posisi.sumber)} · ${new Date(m.posisi.waktu).toLocaleTimeString('id-ID')}<br>Zona: <b>${esc(m.zona)}</b><br><a href="jamaah.html?id=${encodeURIComponent(m.id)}" target="_blank">buka kartu 🪪</a></small><br><small><a href="${mapsUrl}" target="_blank" rel="noopener" style="display:inline-flex;gap:4px;align-items:center;margin-top:4px;text-decoration:none;background:#EFF3EF;border:1px solid #D8E2DC;border-radius:8px;padding:4px 9px;font-weight:700">🗺️ Peta</a>${waUrl ? `<a href="${waUrl}" target="_blank" rel="noopener" style="display:inline-flex;gap:4px;align-items:center;margin-top:4px;text-decoration:none;background:#E7F6EC;border:1px solid #BEE3CC;border-radius:8px;padding:4px 9px;font-weight:700;color:#196A3D">💬 WA</a>` : ''}</small>`;
     if (marker[m.id]) { marker[m.id].setLatLng([m.posisi.lat, m.posisi.lng]); marker[m.id].setPopupContent(popup); }
     else marker[m.id] = L.marker([m.posisi.lat, m.posisi.lng], { icon: ikonPin(warna, emoji) }).addTo(peta).bindPopup(popup);
   });
+  // hapus marker jamaah yang dihapus
+  Object.keys(marker).forEach(id => { if (!seen.has(id)) { try { peta.removeLayer(marker[id]); } catch(e){} delete marker[id]; } });
 }
 const sumberEmoji = s => s === 'sos' ? '🆘' : s === 'ble' ? '⌚' : s === 'checkin' ? '✅' : '📱';
 
+/* ---------- RENDER PANEL ---------- */
 function renderTahap() {
-  const el = document.getElementById('tahapList'); if (!el || !state.tahapan) return;
+  const el = document.getElementById('tahapList'); if (!el || !state) return;
   const per = {};
   state.jamaah.forEach(m => { per[m.tahap] = (per[m.tahap] || 0) + 1; });
   const zonaNama = {}; state.zona.forEach(z => zonaNama[z.id] = z.nama);
   el.innerHTML = state.tahapan.map(t => {
     const n = per[t.urutan] || 0;
-    const aktif = t.urutan === 1 && !per[2];
-    return `<div style="display:flex;gap:7px;align-items:center;padding:4px 0;border-bottom:1px dashed var(--garis)">
-      <b style="width:18px;text-align:center;color:${n ? 'var(--hijau)' : 'var(--text3)'}">${t.urutan}</b>
-      <div style="flex:1">${t.nama}<br><small style="color:var(--text3)">📍 ${zonaNama[t.zona_id] || t.zona_id}</small></div>
-      <span class="chip ${n ? 'c-ok' : 'c-luar'}">${n ? n + ' orang' : '—'}</span>
-    </div>`;
-  }).join('') + '<div style="font-size:9.5px;color:var(--text3);margin-top:5px">Tahap maju otomatis saat jamaah masuk zona tahap berikutnya.</div>';
+    return `<div style="display:flex;gap:7px;align-items:center;padding:4px 0;border-bottom:1px dashed var(--garis)"><b style="width:18px;text-align:center;color:${n ? 'var(--hijau)' : 'var(--text3)'}">${t.urutan}</b><div style="flex:1">${esc(t.nama)}<br><small style="color:var(--text3)">📍 ${esc(zonaNama[t.zona_id] || t.zona_id)}</small></div><span class="chip ${n ? 'c-ok' : 'c-luar'}">${n ? n + ' orang' : '—'}</span></div>`;
+  }).join('') + '<div style="font-size:9.5px;color:var(--text3);margin-top:5px">Tahap maju otomatis saat masuk zona tahap berikutnya.</div>';
 }
 function renderJarak() {
-  const el = document.getElementById('jarakList'); if (!el || !state.zonaJarak) return;
-  el.innerHTML = state.zonaJarak.map(z => `<div>📍 ${z.a} ↔ ${z.b} : <b>${z.km} km</b></div>`).join('');
+  const el = document.getElementById('jarakList'); if (!el || !state) return;
+  el.innerHTML = state.zonaJarak.map(z => `<div>📍 ${esc(z.a)} ↔ ${esc(z.b)} : <b>${z.km} km</b></div>`).join('');
 }
-function bukaKal() {
-  const sel = document.getElementById('kalZona');
-  sel.innerHTML = state.zona.map(z => `<option value="${z.id}">${z.nama}</option>`).join('');
-  document.getElementById('kalNama').value = '';
-  document.getElementById('kalRadius').value = '';
-  dlgKal.showModal();
-}
-async function kirimKal() {
-  if (!navigator.geolocation) { toast('Perangkat tidak mendukung lokasi'); return; }
-  const btn = event.target; btn.textContent = 'Membaca GPS…'; btn.disabled = true;
-  navigator.geolocation.getCurrentPosition(async p => {
-    const r = await fetch('/api/zone/set', { method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ id: document.getElementById('kalZona').value, nama: document.getElementById('kalNama').value,
-        radius: Number(document.getElementById('kalRadius').value) || undefined, lat: p.coords.latitude, lng: p.coords.longitude }) });
-    const d = await r.json();
-    btn.textContent = 'Gunakan Posisi Saya'; btn.disabled = false;
-    dlgKal.close();
-    if (d.ok) { polling(); toast('🎯 ' + d.zona + ' dikalibrasi ke posisi Anda'); }
-    else toast('Gagal: ' + (d.error || ''), 'e');
-  }, () => { btn.textContent = 'Gunakan Posisi Saya'; btn.disabled = false; toast('Tidak bisa membaca lokasi', 'e'); },
-  { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 });
-}
-function cekMode() {
-  const m = localStorage.getItem('tbk_mode');
-  perbaruiBadgeMode(m);
-  if (!m) document.getElementById('modeOv').style.display = 'flex';
-}
-function perbaruiBadgeMode(m) {
-  const b = document.getElementById('modeBadge');
-  if (b) b.textContent = m === 'kenyataan' ? '🕋 Kenyataan' : (m === 'latihan' ? '🥾 Latihan' : 'belum dipilih');
-}
-async function pilihMode(m) {
-  localStorage.setItem('tbk_mode', m);
-  document.getElementById('modeOv').style.display = 'none';
-  perbaruiBadgeMode(m);
-  if (m === 'latihan') {
-    if (navigator.geolocation && confirm('Letakkan zona latihan di posisi Anda sekarang?'))
-      navigator.geolocation.getCurrentPosition(async p => {
-        await fetch('/api/zone/mode', { method: 'POST', headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ mode: 'nyata', lat: p.coords.latitude, lng: p.coords.longitude }) });
-        polling(); peta.flyTo([p.coords.latitude, p.coords.longitude], 15);
-      }, () => toast('Izin lokasi ditolak — pakai menu Mode untuk kalibrasi manual', 'e'), { enableHighAccuracy: true, timeout: 8000 });
-  } else {
-    if (confirm('Gunakan koordinat asli Makkah (Masjidil Haram, Mina, Arafah, Muzdalifah)?\nKalibrasi titik kunci tetap bisa mengubahnya kapan saja.')) modeMakkah();
-  }
-}
-function gantiMode() { document.getElementById('modeOv').style.display = 'flex'; }
 function renderStat() {
-  const s = state.stat;
-  document.getElementById('stat').innerHTML =
-    `<span>${s.total} jamaah</span><span>${s.diZonaBenar} di zona</span><span>${s.ble} gelang BLE</span>` +
-    (s.sosAktif ? `<span class="sos-on">🆘 ${s.sosAktif} SOS AKTIF</span>` : '');
+  if (!state) return;
+  const s = state.stat, el = document.getElementById('stat');
+  el.innerHTML = `<span>${s.total} jamaah</span><span>${s.diZonaBenar} di zona</span><span>${s.ble} BLE</span>` + (s.sosAktif ? `<span class="sos-on">🆘 ${s.sosAktif} SOS AKTIF</span>` : '');
 }
-
+const zonaKelas = t => t === 'di luar zona' ? 'kz-luar' :
+  t && t.startsWith('Masjidil') ? 'kz-haram' :
+  (t || '').toLowerCase().includes('mina') ? 'kz-mina' :
+  (t || '').toLowerCase().includes('arafah') ? 'kz-arafah' :
+  (t || '').toLowerCase().includes('muzd') ? 'kz-muzd' : 'kz-hotel';
 function renderDaftar() {
-  const el = document.getElementById('daftar');
+  const el = document.getElementById('daftar'); if (!el || !state) return;
   el.innerHTML = state.jamaah.map(m => {
     const sosBaru = state.kejadian.some(k => k.jamaah_id === m.id && k.tipe === 'sos' && Date.now() - new Date(k.waktu) < 15 * 60000);
     const zonaCls = m.zona === 'di luar zona' || !m.posisi ? 'c-luar' : 'c-ok';
     const menit = m.posisi ? Math.max(0, Math.round((Date.now() - new Date(m.posisi.waktu)) / 60000)) : null;
     const lt = (state.latihanTot || {})[m.id];
-    return `<div class="jm ${sosBaru ? 'sos' : ''} zona-${m.zona} ${m.punya_hp ? '' : 'ble'}" onclick="fokus('${m.id}')">
-      <div class="ava">${inisial(m.nama)}</div>
-      <div class="info"><b>${m.nama}</b>
-        <small>${m.punya_hp ? '📱' : '⌚ BLE'} · T${m.tahap || 1}/7${lt ? ' · 🥾 ' + (lt.meter / 1000).toFixed(1) + ' km' : ''} · terakhir ${menit != null ? menit + ' mnt lalu (' + sumberEmoji(m.posisi.sumber) + ')' : 'belum ada'}</small></div>
-      <span class="chip ${zonaCls}">${m.zona}</span>
-    </div>`;
+    return `<div class="jm ${sosBaru ? 'sos' : ''} ${zonaKelas(m.zona)} ${m.punya_hp ? '' : 'ble'}" onclick="fokus('${encodeURIComponent(m.id)}')"><div class="ava">${inisial(m.nama)}</div><div class="info"><b>${esc(m.nama)}</b><small>${m.punya_hp ? '📱' : '⌚ BLE'} · T${m.tahap || 1}/7${lt ? ' · 🥾 ' + (lt.meter / 1000).toFixed(1) + ' km' : ''} · ${menit != null ? menit + ' mnt lalu (' + sumberEmoji(m.posisi.sumber) + ')' : 'belum ada'}</small></div><span class="chip ${zonaCls}">${esc(m.zona)}</span></div>`;
   }).join('');
 }
-function waDigits(t){const d=String(t||'').replace(/[^0-9]/g,'');if(!d)return '';
-  if(d.startsWith('0'))return '62'+d.slice(1);if(d.startsWith('62'))return d;if(d.startsWith('8'))return '62'+d;return d;}
-const inisial = n => n.replace(/^(H\.|Hj\.)\s*/, '').split(' ').slice(0, 2).map(x => x[0]).join('').toUpperCase();
-
 function renderKejadian() {
-  document.getElementById('kejadian').innerHTML = state.kejadian.slice(0, 25).map(k => {
-    const ikon = { sos: '🆘', masuk_zona: '🟢', keluar_zona: '🟠', checkin: '✅', ble_terlihat: '⌚', tahap: '🕋' }[k.tipe] || '•';
+  const el = document.getElementById('kejadian'); if (!el || !state) return;
+  el.innerHTML = state.kejadian.slice(0, 25).map(k => {
+    const ikon = { sos:'🆘', masuk_zona:'🟢', keluar_zona:'🟠', checkin:'✅', ble_terlihat:'⌚', tahap:'🕋' }[k.tipe] || '•';
     const mJ = k.jamaah_id ? state.jamaah.find(x => x.id === k.jamaah_id) : null;
     const waK = mJ ? waDigits(mJ.hp) : '';
-    return `<div class="kj">${ikon} <b>${k.nama || ''}</b> — ${k.keterangan}${(k.tipe === 'sos' && waK) ? ` <a href="https://wa.me/${waK}" target="_blank" rel="noopener" style="display:inline-block;background:#E7F6EC;border:1px solid #BEE3CC;color:#196A3D;font-weight:800;border-radius:8px;padding:4px 10px;text-decoration:none">💬 Hubungi</a>` : ''}<br><small style="color:var(--abu)">${new Date(k.waktu).toLocaleTimeString('id-ID')}</small></div>`;
+    return `<div class="kj">${ikon} <b>${esc(k.nama || '')}</b> — ${esc(k.keterangan)}${(k.tipe === 'sos' && waK) ? ` <a href="https://wa.me/${waK}" target="_blank" rel="noopener" style="display:inline-block;background:#E7F6EC;border:1px solid #BEE3CC;color:#196A3D;font-weight:800;border-radius:8px;padding:4px 10px;text-decoration:none">💬</a>` : ''}<br><small style="color:var(--abu)">${new Date(k.waktu).toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta'})}</small></div>`;
   }).join('') || '<div style="font-size:11px;color:var(--abu)">Belum ada kejadian.</div>';
 }
+function fokus(id) { id = decodeURIComponent(id); const m = state && state.jamaah.find(x => x.id === id); if (m && m.posisi && peta) { peta.flyTo([m.posisi.lat, m.posisi.lng], 16, { duration: 0.8 }); if (marker[id]) marker[id].openPopup(); } }
+function waDigits(t){ const d = String(t||'').replace(/[^0-9]/g,''); if(!d) return ''; if(d.startsWith('0')) return '62'+d.slice(1); if(d.startsWith('62')) return d; if(d.startsWith('8')) return '62'+d; return d; }
+const inisial = n => n.replace(/^(H\.|Hj\.)\s*/, '').split(' ').slice(0, 2).map(x => x[0]).join('').toUpperCase();
 
-function fokus(id) {
-  const m = state.jamaah.find(x => x.id === id);
-  if (m && m.posisi) { peta.flyTo([m.posisi.lat, m.posisi.lng], 16, { duration: 0.8 }); if (marker[id]) marker[id].openPopup(); }
-}
-
-/* ---------- dialog check-in / SOS ---------- */
+/* ---------- CHECKIN / SOS ---------- */
 function isiDialog() {
-  document.getElementById('dlgJamaah').innerHTML = state.jamaah.map(m => `<option value="${m.id}">${m.nama}</option>`).join('');
-  document.getElementById('dlgZona').innerHTML = state.zona.map(z => `<option value="${z.id}">${z.nama}</option>`).join('');
+  if (!state) return;
+  document.getElementById('dlgJamaah').innerHTML = state.jamaah.map(m => `<option value="${encodeURIComponent(m.id)}">${esc(m.nama)}</option>`).join('');
+  document.getElementById('dlgZona').innerHTML = state.zona.map(z => `<option value="${encodeURIComponent(z.id)}">${esc(z.nama)}</option>`).join('');
 }
-function bukaCheckin() { dlgMode = 'checkin'; document.getElementById('dlgJudul').textContent = '✅ Check-in Jamaah (Fase 1)'; document.getElementById('dlgZonaWrap').style.display = ''; document.getElementById('dlgOk').textContent = 'Check-in'; dlg.showModal(); }
-function bukaSOS() { dlgMode = 'sos'; document.getElementById('dlgJudul').textContent = '🆘 Simulasi SOS (Fase 1)'; document.getElementById('dlgZonaWrap').style.display = ''; document.getElementById('dlgOk').textContent = 'Kirim SOS'; dlg.showModal(); }
+function bukaCheckin(){ dlgMode='checkin'; document.getElementById('dlgJudul').textContent='✅ Check-in Jamaah'; document.getElementById('dlgZonaWrap').style.display=''; document.getElementById('dlgOk').textContent='Check-in'; document.getElementById('dlg').showModal(); }
+function bukaSOS(){ dlgMode='sos'; document.getElementById('dlgJudul').textContent='🆘 Simulasi SOS'; document.getElementById('dlgZonaWrap').style.display=''; document.getElementById('dlgOk').textContent='Kirim SOS'; document.getElementById('dlg').showModal(); }
 document.getElementById('dlgOk').onclick = async () => {
-  const id = document.getElementById('dlgJamaah').value;
-  const z = state.zona.find(z => z.id === document.getElementById('dlgZona').value);
+  const id = decodeURIComponent(document.getElementById('dlgJamaah').value);
+  const zid = decodeURIComponent(document.getElementById('dlgZona').value);
+  const z = state.zona.find(z => z.id === zid);
   const lat = z.lat + (Math.random() - .5) * z.radius / 60000, lng = z.lng + (Math.random() - .5) * z.radius / 60000;
-  await fetch(`/api/${dlgMode}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jamaahId: id, lat, lng, metode: 'manual-ketua' }) });
-  dlg.close(); polling();
+  await api('/api/' + dlgMode, { method:'POST', body: JSON.stringify({ jamaahId: id, lat, lng, metode:'manual-ketua', mode:S.wajah, sesiId: state.sesiId }) });
+  document.getElementById('dlg').close(); polling();
 };
 
-/* ---------- simulator Fase 2 (ping HP) + Fase 3 (gelang BLE) ---------- */
-const TUJUAN = {}; const langkah = {};
-function tujuanBaru() {
-  const z = state.zona[Math.floor(Math.random() * state.zona.length)];
-  TUJUAN.z = z; TUJUAN.lat = z.lat + (Math.random() - .5) * z.radius / 70000; TUJUAN.lng = z.lng + (Math.random() - .5) * z.radius / 70000;
+/* ---------- KALIBRASI ---------- */
+function bukaKal() {
+  if (!state) return;
+  const sel = document.getElementById('kalZona');
+  sel.innerHTML = state.zona.map(z => `<option value="${encodeURIComponent(z.id)}">${esc(z.nama)}</option>`).join('');
+  document.getElementById('kalNama').value = ''; document.getElementById('kalRadius').value = '';
+  document.getElementById('dlgKal').showModal();
 }
-async function toggleSim() {
-  if (simTimer) { clearInterval(simTimer); simTimer = null; document.getElementById('btnSim').textContent = '▶ Jalankan Simulasi'; return; }
-  document.getElementById('btnSim').textContent = '⏸ Hentikan Simulasi';
-  tujuanBaru();
-  simTimer = setInterval(tikSimulasi, 3000); tikSimulasi();
-}
-async function tikSimulasi() {
-  const berHP = state.jamaah.filter(m => m.punya_hp);
-  const gelang = state.jamaah.filter(m => !m.punya_hp);
-  for (const m of berHP) {
-    const p = m.posisi || { lat: 21.4265, lng: 39.8187 };
-    if (!langkah[m.id]) langkah[m.id] = { lat: (TUJUAN.lat - p.lat) / 12 + (Math.random() - .5) * 3e-4, lng: (TUJUAN.lng - p.lng) / 12 + (Math.random() - .5) * 3e-4 };
-    const lat = p.lat + langkah[m.id].lat, lng = p.lng + langkah[m.id].lng;
-    await fetch('/api/ping', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jamaahId: m.id, lat, lng, akurasi: 15 + Math.round(Math.random() * 25) }) });
-  }
-  // Fase 3: gelang terdeteksi bila radar (HP jamaah pertama) berada <250 m — simulasi jangkauan BLE kerumunan
-  if (gelang.length && berHP.length) {
-    const radar = berHP[0], rp = radar.posisi;
-    if (rp) for (const g of gelang) {
-      const d = Math.hypot(rp.lat - (g.posisi || rp).lat, (rp.lng - (g.posisi || rp).lng) * 1.0);
-      if (d < 0.0023) await fetch('/api/ble', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ beaconId: g.beacon_id, lat: rp.lat + (Math.random() - .5) * 5e-4, lng: rp.lng + (Math.random() - .5) * 5e-4 }) });
-    }
-  }
-  if (Math.random() < 0.06) tujuanBaru();
-  polling();
+async function kirimKal() {
+  if (!navigator.geolocation) { toast('Perangkat tidak mendukung lokasi', true); return; }
+  if (!peta) return;
+  const id = decodeURIComponent(document.getElementById('kalZona').value);
+  const btn = event.target; btn.textContent = 'Membaca GPS…'; btn.disabled = true;
+  navigator.geolocation.getCurrentPosition(async p => {
+    const r = await api('/api/zone/set', { method:'POST', body: JSON.stringify({ id, nama: document.getElementById('kalNama').value, radius: Number(document.getElementById('kalRadius').value) || undefined, lat: p.coords.latitude, lng: p.coords.longitude, mode:S.wajah, sesiId: state && state.sesiId }) });
+    btn.textContent = 'Gunakan Posisi Saya'; btn.disabled = false;
+    document.getElementById('dlgKal').close();
+    if (r.ok) { polling(); toast('🎯 ' + r.zona + ' dikalibrasi'); } else toast('Gagal: ' + (r.error || ''), true);
+  }, () => { btn.textContent = 'Gunakan Posisi Saya'; btn.disabled = false; toast('Tidak bisa membaca lokasi', true); }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 });
 }
 
+/* ---------- SIMULASI ---------- */
+async function muatSesi() {
+  const d = await api('/api/sesi?mode=latihan');
+  const el = document.getElementById('daftarSesi');
+  const sesi = d.sesi || [];
+  el.innerHTML = sesi.length ? sesi.map(s => `<div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px dashed var(--garis)"><span>${esc(s.nama)} <small style="color:var(--abu)">(${s.regu||'semua'} · ${new Date(s.waktu).toLocaleDateString('id-ID')})</small></span>${S.wajah==='latihan' ? `<button class="btn b2" onclick="pakaiSesi('${s.id}')">Pakai</button>` : ''}</div>`).join('') : 'Belum ada sesi latihan.';
+  if (sesi.length && !S.sesiLatihan) { S.sesiLatihan = sesi[0].id; }
+}
+async function buatSesi() {
+  const nama = document.getElementById('sesiNama').value.trim() || ('Sesi ' + new Date().toLocaleString('id-ID'));
+  const regu = document.getElementById('sesiRegu').value.trim();
+  const d = await api('/api/sesi', { method:'POST', body: JSON.stringify({ nama, regu }) });
+  if (d.ok) { S.sesiLatihan = d.id; toast('✅ Sesi dibuat: ' + d.nama); document.getElementById('sesiNama').value=''; document.getElementById('sesiRegu').value=''; muatSesi(); polling(); }
+  else toast('Gagal: ' + (d.error||''), true);
+}
+function pakaiSesi(id) { S.sesiLatihan = id; toast('Sesi dipakai: ' + id); polling(); }
+function muatSesiLatihan() { muatSesi(); }
+async function initZonaLatihan() {
+  if (!navigator.geolocation) { toast('Perangkat tidak mendukung lokasi', true); return; }
+  if (!confirm('Letakkan zona latihan (proporsi jarak asli) di posisi Anda sekarang?')) return;
+  navigator.geolocation.getCurrentPosition(async p => {
+    if (!S.sesiLatihan) { await buatSesi(); }
+    const r = await api('/api/zone/init', { method:'POST', body: JSON.stringify({ lat: p.coords.latitude, lng: p.coords.longitude, sesiId: S.sesiLatihan, regu: S.sesi.regu }) });
+    if (r.ok) { S.sesiLatihan = r.sesiId; toast('✅ Zona latihan ditempatkan'); polling(); if (peta) peta.flyTo([p.coords.latitude, p.coords.longitude], 14); }
+    else toast('Gagal: ' + (r.error||''), true);
+  }, () => toast('Tidak bisa membaca lokasi', true), { enableHighAccuracy: true, timeout: 10000 });
+}
+
+/* ---------- KELOLA JAMAAH ---------- */
+let JAMAAH = []; let FOTO = ''; let editId = null;
+async function muatJamaah() {
+  const d = await api('/api/state' + qs());
+  JAMAAH = d.jamaah || [];
+  document.querySelector('#tabelJamaah tbody').innerHTML = JAMAAH.map(m => `<tr><td style="display:flex;gap:8px;align-items:center">${m.foto?`<img src="${esc(m.foto)}" style="width:34px;height:34px;border-radius:9px;object-fit:cover">`:'<div style="width:34px;height:34px;border-radius:9px;background:#EDF1EF;display:flex;align-items:center;justify-content:center">📷</div>'}<div><b>${esc(m.nama)}</b><br><small>${esc(m.regu||'')}</small></div></td><td>${esc(m.paspor||'—')}</td><td>${m.umur||'—'}</td><td><span class="chip ${m.punya_hp?'c-ok':'c-ble'}">${m.punya_hp?'📱 ber-HP':'⌚ BLE'}</span></td><td>${esc(m.beacon_id||'—')}</td><td style="max-width:150px"><small>${esc(m.catatan||'—')}</small></td><td><div class="aksi"><a class="abtn abtn-kartu" href="jamaah.html?id=${encodeURIComponent(m.id)}" target="_blank">🪪 Kartu</a><button class="abtn abtn-edit" onclick="bukaEdit('${encodeURIComponent(m.id)}')">✏️</button><button class="abtn abtn-hapus" onclick="hapusJamaah('${encodeURIComponent(m.id)}','${esc(m.nama).replace(/'/g,"\\'")}')">🗑️</button></div></td></tr>`).join('');
+}
+function bukaTambah(){ editId=null; hapusFoto(); document.getElementById('fJudul').textContent='Tambah Jamaah'; ['fNama','fPaspor','fHp','fUmur','fBeacon','fCatatan'].forEach(i=>document.getElementById(i).value=''); document.getElementById('fRegu').value='Regu 1 – Wisata Iman'; document.getElementById('fHotel').value='Hotel Al-Safa'; document.getElementById('fHP').value='1'; document.getElementById('wrapBeacon').style.display='none'; document.getElementById('dlgForm').showModal(); }
+function bukaEdit(id){ id=decodeURIComponent(id); const m=JAMAAH.find(x=>x.id===id); if(!m) return; editId=id; document.getElementById('fJudul').textContent='Ubah: '+m.nama; document.getElementById('fNama').value=m.nama; document.getElementById('fPaspor').value=m.paspor||''; document.getElementById('fHp').value=m.hp||''; document.getElementById('fUmur').value=m.umur||''; document.getElementById('fRegu').value=m.regu||''; document.getElementById('fHotel').value=m.hotel||''; document.getElementById('fHP').value=m.punya_hp?'1':'0'; document.getElementById('fBeacon').value=m.beacon_id||''; document.getElementById('fCatatan').value=m.catatan||''; FOTO=m.foto||''; const p=document.getElementById('fFotoPrev'); if(FOTO){ p.src=FOTO; p.style.display=''; } else { p.style.display='none'; } document.getElementById('fFotoHapus').style.display=FOTO?'':'none'; document.getElementById('wrapBeacon').style.display=m.punya_hp?'none':''; document.getElementById('dlgForm').showModal(); }
+document.getElementById('fHP').onchange = e => document.getElementById('wrapBeacon').style.display = e.target.value==='1'?'none':'';
+function pilihFoto(inp){ const f = inp.files && inp.files[0]; if(!f) return; const img=new Image(); img.onload=()=>{ const maks=360, skala=Math.min(1,maks/Math.max(img.width,img.height)); const c=document.createElement('canvas'); c.width=Math.round(img.width*skala); c.height=Math.round(img.height*skala); c.getContext('2d').drawImage(img,0,0,c.width,c.height); FOTO=c.toDataURL('image/jpeg',0.72); const p=document.getElementById('fFotoPrev'); p.src=FOTO; p.style.display=''; document.getElementById('fFotoHapus').style.display=''; }; img.src=URL.createObjectURL(f); }
+function hapusFoto(){ FOTO=''; document.getElementById('fFotoPrev').style.display='none'; document.getElementById('fFoto').value=''; document.getElementById('fFotoHapus').style.display='none'; }
+async function simpanForm(){ const b={ nama:document.getElementById('fNama').value, paspor:document.getElementById('fPaspor').value, hp:document.getElementById('fHp').value, umur:document.getElementById('fUmur').value, regu:document.getElementById('fRegu').value, hotel:document.getElementById('fHotel').value, punya_hp:document.getElementById('fHP').value==='1', beacon_id:document.getElementById('fBeacon').value, catatan:document.getElementById('fCatatan').value, foto:FOTO, mode:S.wajah, sesiId: state && state.sesiId }; if(!b.nama.trim()){ toast('Nama wajib diisi', true); return; } const r = editId ? await api('/api/jamaah/'+encodeURIComponent(editId),{method:'PUT',body:JSON.stringify(b)}) : await api('/api/jamaah',{method:'POST',body:JSON.stringify(b)}); document.getElementById('hasilKelola').textContent = r.ok ? (editId?'✅ Perubahan disimpan':'✅ Jamaah ditambahkan') : '❌ '+(r.error||'gagal'); document.getElementById('dlgForm').close(); muatJamaah(); }
+async function hapusJamaah(id,nama){ id=decodeURIComponent(id); if(!confirm('Hapus '+nama+' beserta riwayat posisinya?')) return; const r=await api('/api/jamaah/'+encodeURIComponent(id),{method:'DELETE'}); document.getElementById('hasilKelola').textContent = r.ok? '🗑️ '+nama+' dihapus' : '❌ '+(r.error||''); muatJamaah(); }
+function bukaImpor(){ document.getElementById('impHasil').textContent=''; document.getElementById('dlgImpor').showModal(); }
+async function jalankanImpor(){ const rows=document.getElementById('impTeks').value.split(/\r?\n/).map(l=>l.trim()).filter(l=>l&&!l.startsWith('#')).map(l=>l.split(/\t|;/).map(c=>c.trim())); if(!rows.length){ document.getElementById('impHasil').textContent='❌ Tidak ada baris'; return; } const r=await api('/api/jamaah/import',{method:'POST',body:JSON.stringify({rows,regu:document.getElementById('impRegu').value,hotel:document.getElementById('impHotel').value,mode:S.wajah,sesiId:state && state.sesiId})}); document.getElementById('impHasil').textContent = r.ok? `✅ ${r.sukses} diimpor${r.gagal.length?' · gagal: '+r.gagal.join('; '):''}` : '❌ '+r.error; muatJamaah(); }
+
+/* ---------- PENGUNA (admin) ---------- */
+let USERS=[]; let editUserId=null;
+async function muatUsers(){ const d=await api('/api/users'); USERS=d.users||[]; const peranLbl={'ketua-regu':'🚩 KaRu','ketrom':'🧭 KaRom','admin':'🛂 Admin'}; document.querySelector('#tabelUser tbody').innerHTML=USERS.map(u=>`<tr><td><b>${esc(u.username)}</b><br><small>${esc(u.nama||'—')}</small></td><td>${peranLbl[u.peran]||u.peran}</td><td>${esc(u.regu||'—')}</td><td>${u.aktif?'<span class="chip c-ok">aktif</span>':'<span class="chip c-ble">nonaktif</span>'}</td><td><div class="aksi"><button class="abtn abtn-edit" onclick="bukaEditUser('${encodeURIComponent(u.id)}')">✏️ Ubah</button><button class="abtn abtn-hapus" onclick="hapusUser('${encodeURIComponent(u.id)}','${esc(u.username).replace(/'/g,"\\'")}')">🗑️ Hapus</button></div></td></tr>`).join(''); }
+function bukaUser(){ editUserId=null; document.getElementById('uJudul').textContent='Tambah Pengguna'; ['uUser','uNama','uRegu','uSandi'].forEach(i=>document.getElementById(i).value=''); document.getElementById('uPeran').value='ketua-regu'; document.getElementById('uWrapRegu').style.display=''; document.getElementById('dlgUser').showModal(); }
+function bukaEditUser(id){ id=decodeURIComponent(id); const u=USERS.find(x=>x.id===id); if(!u) return; editUserId=id; document.getElementById('uJudul').textContent='Ubah: '+u.username; document.getElementById('uUser').value=u.username; document.getElementById('uNama').value=u.nama||''; document.getElementById('uPeran').value=u.peran; document.getElementById('uRegu').value=u.regu||''; document.getElementById('uSandi').value=''; document.getElementById('uWrapRegu').style.display=u.peran==='ketua-regu'?'':'none'; document.getElementById('dlgUser').showModal(); }
+document.getElementById('uPeran').onchange = e => document.getElementById('uWrapRegu').style.display = e.target.value==='ketua-regu'?'':'none';
+async function simpanUser(){ const b={ username:document.getElementById('uUser').value.trim(), nama:document.getElementById('uNama').value.trim(), peran:document.getElementById('uPeran').value, regu:document.getElementById('uRegu').value.trim(), sandi:document.getElementById('uSandi').value }; if(!b.username){ toast('Username wajib', true); return; } if(!editUserId && !b.sandi){ toast('Kata sandi wajib untuk pengguna baru', true); return; } const r = editUserId ? await api('/api/users/'+encodeURIComponent(editUserId),{method:'PUT',body:JSON.stringify(b)}) : await api('/api/users',{method:'POST',body:JSON.stringify(b)}); document.getElementById('hasilUser').textContent = r.ok? (editUserId?'✅ Perubahan disimpan':'✅ Pengguna ditambahkan') : '❌ '+(r.error||'gagal'); document.getElementById('dlgUser').close(); muatUsers(); }
+async function hapusUser(id,uname){ id=decodeURIComponent(id); if(!confirm('Hapus pengguna '+uname+'?')) return; const r=await api('/api/users/'+encodeURIComponent(id),{method:'DELETE'}); document.getElementById('hasilUser').textContent = r.ok? '🗑️ '+uname+' dihapus' : '❌ '+r.error; muatUsers(); }
+
+/* ---------- TAB (HP) ---------- */
+function tabPeta(){ document.body.classList.remove('tampil-panel'); document.getElementById('tabPetaBtn').classList.add('on'); document.getElementById('tabPanelBtn').classList.remove('on'); setTimeout(()=>{ if (peta) peta.invalidateSize(); }, 60); }
+function tabPanel(){ document.body.classList.add('tampil-panel'); document.getElementById('tabPetaBtn').classList.remove('on'); document.getElementById('tabPanelBtn').classList.add('on'); }
+
+/* ---------- BOOT ---------- */
 window.addEventListener('DOMContentLoaded', async () => {
+  document.getElementById('loginUser').onkeydown = e => { if (e.key==='Enter') document.getElementById('loginKode').focus(); };
+  document.getElementById('loginKode').onkeydown = e => { if (e.key==='Enter') doLogin(); };
+  initPeta();
   await seed();
-  if (!cekSesi()) return;      // tampilkan login, tunggu masuk
-  init();
-  cekMode();                   // satu kali per sesi: Latihan atau Kenyataan
+  const ok = await cekSesi();
+  if (!ok) return;
+  initApp();
+  setInterval(polling, 3000);
 });
-
-/* ---- navigasi tab bawah (HP) ---- */
-function tabPeta(){ document.body.classList.remove('tampil-panel');
-  document.getElementById('tabPetaBtn').classList.add('on'); document.getElementById('tabPanelBtn').classList.remove('on');
-  setTimeout(()=>{ if (peta) peta.invalidateSize(); }, 60); }
-function tabPanel(){ document.body.classList.add('tampil-panel');
-  document.getElementById('tabPetaBtn').classList.remove('on'); document.getElementById('tabPanelBtn').classList.add('on'); }
-
-/* ---- MODE LATIHAN: zona dipusatkan di posisi nyata ketua (uji HP) ---- */
-async function modeLatihan(){
-  if(!navigator.geolocation){ toast('Perangkat tidak mendukung lokasi'); return; }
-  if(!confirm('Gunakan POSISI ANDA SEKARANG sebagai pusat zona ritual?\n(Mode GPS Nyata — butuh izin lokasi. Semua jamaah ditempatkan di Markas.)')) return;
-  navigator.geolocation.getCurrentPosition(async p=>{
-    const r=await fetch('/api/zone/mode',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({mode:'latihan',lat:p.coords.latitude,lng:p.coords.longitude})});
-    const d=await r.json();
-    if(d.ok){ polling(); setTimeout(()=>peta.flyTo([p.coords.latitude,p.coords.longitude],15),400); }
-  },()=>toast('Tidak bisa membaca lokasi — izinkan akses lokasi di browser','e'),{enableHighAccuracy:true,timeout:8000});
-}
-async function modeMakkah(){
-  if(!confirm('Beralih ke SIMULASI MAKKAH (zona ritual asli di Makkah)?')) return;
-  const r=await fetch('/api/zone/mode',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({mode:'makkah'})});
-  const d=await r.json();
-  if(d.ok){ polling(); setTimeout(()=>peta.flyTo([21.4190,39.8550],12),400); }
-}

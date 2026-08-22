@@ -2,55 +2,60 @@
 <html lang="id">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>IPHI TAMBAKROMO — Dashboard Ketua Regu</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>IPHI TAMBAKROMO — Tracking Amanah Mengawal Barisan</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"/>
 <style>
-:root{--hijau:#0B5D3B;--hijau2:#12855A;--emas:#B48A2F;--bg:#F4F7F5;--kartu:#fff;--teks:#1F2A25;--abu:#5A6B62;--garis:#D8E2DC;--merah:#B4232A;}
-*{box-sizing:border-box;margin:0}
-body{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;background:var(--bg);color:var(--teks)}
-header{background:linear-gradient(120deg,var(--hijau),var(--hijau2));color:#fff;padding:10px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-header h1{font-size:17px} header small{opacity:.85;font-size:11px;display:block;font-weight:600}
+:root{
+  --hijau:#0B5D3B;--hijau2:#12855A;--emas:#B48A2F;--merah:#B4232A;
+  --bg:#F4F7F5;--kartu:#fff;--teks:#1F2A25;--abu:#5A6B62;--garis:#D8E2DC;
+  --text2:#33423B;--text3:#8A9A90;
+  /* wajah */
+  --wajah-kepala:linear-gradient(120deg,#0B5D3B,#12855A);
+  --tag-sim:#0E7490; --tag-nyata:#B4232A;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;background:var(--bg);color:var(--teks);padding-bottom:76px}
+/* ---------- HEADER ---------- */
+header{background:var(--wajah-kepala);color:#fff;padding:10px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;position:sticky;top:0;z-index:1400;box-shadow:0 3px 14px rgba(11,40,25,.25)}
+.brand h1{font-size:16px;line-height:1.1}
+.brand small{opacity:.85;font-size:10.5px;display:block;font-weight:600}
 .hstat{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
-.hstat span{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.3);padding:5px 10px;border-radius:999px;font-size:11.5px;font-weight:700}
+.hstat span{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.3);padding:5px 10px;border-radius:999px;font-size:11px;font-weight:700}
 .hstat .sos-on{background:var(--merah);border-color:#fff;animation:kedip 1.2s infinite}
 @keyframes kedip{50%{opacity:.55}}
-.utama{display:grid;grid-template-columns:360px 1fr;gap:12px;padding:12px;height:calc(100vh - 58px)}
-.panel{order:1}.peta-wrap{order:2}
-
-@media(max-width:1024px){.utama{grid-template-columns:320px 1fr}}
-@media(max-width:900px){
-  .utama{grid-template-columns:1fr;height:auto;padding:10px 10px 70px}
-  .panel{order:0}.peta-wrap{order:0}
-  #peta{height:56vh;min-height:300px}
-  header{padding:10px 12px} header h1{font-size:15px}
-  .hstat span{font-size:10.5px;padding:4px 8px}
-  .panel{overflow:visible}
-  .legenda{font-size:9px;padding:6px 8px;bottom:8px;right:8px;line-height:1.5}
-  .vtab{display:flex;position:fixed;bottom:12px;left:50%;transform:translateX(-50%);background:var(--hijau);border-radius:999px;box-shadow:0 8px 24px rgba(11,40,25,.38);z-index:1200;overflow:hidden}
-  .vtab button{border-radius:0;background:transparent;color:#CDE7DA;padding:12px 20px;font-size:13px}
-  .vtab button.on{background:#fff;color:var(--hijau)}
-  body.tampil-panel .peta-wrap{display:none}
-  body:not(.tampil-panel) .panel{display:none}
-  .kartu .baris-tombol{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-  .kartu .baris-tombol button,.kartu .baris-tombol a{width:100%;min-height:48px;font-size:13px;display:flex;align-items:center;justify-content:center;text-align:center}
-  .kartu .baris-tombol a button{min-height:48px}
-  dialog button{min-height:46px}
-  .jm{padding:10px 12px} .jm .chip{font-size:10px;padding:4px 9px}
-}
-#peta{border-radius:14px;box-shadow:0 6px 20px rgba(15,40,30,.12);min-height:420px}
-.panel{display:flex;flex-direction:column;gap:10px;overflow:auto}
+/* wajah toggle */
+.wtoggle{display:flex;background:rgba(0,0,0,.18);border-radius:999px;padding:3px;gap:3px}
+.wtoggle button{border:none;background:transparent;color:#D6E9E0;border-radius:999px;padding:7px 14px;font-size:11.5px;font-weight:800;cursor:pointer}
+.wtoggle button.on{background:#fff;color:var(--hijau)}
+#btnKeluar{background:rgba(180,35,42,.85);color:#fff;border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:6px 12px;font-size:11.5px;font-weight:800;cursor:pointer;font-family:inherit}
+#topbar{display:flex;align-items:center;gap:6px;margin-left:auto}
+#sesiInfo{font-size:11px;font-weight:700;background:rgba(255,255,255,.15);padding:5px 10px;border-radius:999px}
+/* ---------- NAV MENU ---------- */
+nav{background:#fff;border-bottom:1px solid var(--garis);padding:6px 12px;display:flex;gap:6px;overflow-x:auto;position:sticky;top:52px;z-index:1300;box-shadow:0 2px 8px rgba(15,40,30,.06)}
+nav button,.navlink{border:none;background:transparent;color:var(--abu);border-radius:999px;padding:8px 12px;font-size:11.5px;font-weight:800;cursor:pointer;white-space:nowrap;font-family:inherit}
+nav button.on,.navlink.on{background:#E8F1EC;color:var(--hijau)}
+nav a.navlink{text-decoration:none}
+/* ---------- LAYOUT ---------- */
+.wrap{display:grid;grid-template-columns:380px 1fr;gap:12px;padding:12px;height:calc(100vh - 20px)}
+.panel{order:1;display:flex;flex-direction:column;gap:10px;overflow:auto}
+.peta-wrap{order:2;position:relative}
+#peta{border-radius:14px;box-shadow:0 6px 20px rgba(15,40,30,.12);min-height:420px;height:100%}
+/* view switching */
+.view{display:none}
+.view.on{display:block}
 .kartu{background:var(--kartu);border:1px solid var(--garis);border-radius:14px;padding:12px}
-.kartu h3{font-size:12.5px;color:var(--hijau);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px}
+.kartu h3{font-size:12px;color:var(--hijau);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px}
 .baris-tombol{display:flex;gap:8px;flex-wrap:wrap}
-button{cursor:pointer;border:none;border-radius:10px;padding:10px 14px;font-size:12.5px;font-weight:700;font-family:inherit;min-height:38px}
-.b1{background:var(--hijau);color:#fff}.b2{background:#E8F1EC;color:var(--hijau)}.b3{background:var(--merah);color:#fff}
-.b-abu{background:#EDF1EF;color:var(--abu)}
+button{font-family:inherit}
+.b1{background:var(--hijau);color:#fff}.b2{background:#E8F1EC;color:var(--hijau)}.b3{background:var(--merah);color:#fff}.b-abu{background:#EDF1EF;color:var(--abu)}
+.btn{border:1px solid var(--garis);border-radius:10px;padding:10px 14px;font-size:12px;font-weight:700;cursor:pointer;min-height:38px}
+a.btnpl{background:var(--hijau);color:#fff;border-radius:10px;padding:10px 14px;font-size:12px;font-weight:700;text-decoration:none;display:inline-flex;align-items:center;gap:5px}
+/* list jamaah */
 #daftar{display:flex;flex-direction:column;gap:7px}
-.jm{display:flex;gap:10px;align-items:center;background:#fff;border:1px solid var(--garis);border-left:5px solid var(--abu);border-radius:11px;padding:8px 10px}
-.jm.zona-hotel{border-left-color:#0E7490}.jm.zona-Masjidil-Haram{border-left-color:var(--merah)}
-.jm.zona-Mina,.jm.zona-Padang-Arafah,.jm.zona-Muzdalifah{border-left-color:var(--hijau2)}
+.jm{display:flex;gap:10px;align-items:center;background:#fff;border:1px solid var(--garis);border-left:5px solid var(--abu);border-radius:11px;padding:8px 10px;cursor:pointer}
+.jm.kz-hotel{border-left-color:#0E7490}.jm.kz-haram{border-left-color:var(--merah)}.jm.kz-mina,.jm.kz-arafah,.jm.kz-muzd{border-left-color:var(--hijau2)}.jm.kz-luar{border-left-color:var(--emas)}
 .jm.sos{background:#FEF2F2;border-color:#FECACA;border-left-color:var(--merah)}
 .jm .ava{width:38px;height:38px;border-radius:50%;background:var(--hijau);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;flex-shrink:0}
 .jm.ble .ava{background:var(--emas)}
@@ -59,147 +64,239 @@ button{cursor:pointer;border:none;border-radius:10px;padding:10px 14px;font-size
 .jm small{color:var(--abu);font-size:10.5px;display:block;line-height:1.45}
 .chip{font-size:9.5px;font-weight:800;border-radius:999px;padding:3px 8px;white-space:nowrap}
 .c-ok{background:#E9F7EF;color:#196A3D}.c-luar{background:#FDF3E0;color:#8A6116}.c-ble{background:#F3EEDE;color:#7C5E14}
-#kejadian{display:flex;flex-direction:column;gap:6px;max-height:260px;overflow:auto}
+/* kejadian */
+#kejadian{display:flex;flex-direction:column;gap:6px;max-height:250px;overflow:auto}
 .kj{font-size:11px;line-height:1.5;border-bottom:1px dashed var(--garis);padding:5px 2px}
 .kj b{font-size:11px}
 .kj .t-sos{color:var(--merah);font-weight:800}.kj .t-masuk_zona{color:var(--hijau2)}.kj .t-ble_terlihat{color:var(--emas)}
-dialog{border:none;border-radius:14px;padding:18px;width:min(420px,92vw)}
+/* dialog */
+dialog{border:none;border-radius:14px;padding:18px;width:min(440px,92vw)}
 dialog::backdrop{background:rgba(10,25,18,.55)}
-select,input{width:100%;padding:9px;border:1px solid var(--garis);border-radius:9px;font-size:13px;margin:4px 0 10px}
-label{font-size:11.5px;font-weight:700;color:var(--abu)}
-.legenda{position:absolute bottom;background:#fff;padding:8px 10px;border-radius:10px;box-shadow:0 4px 14px rgba(0,0,0,.15);font-size:10.5px;z-index:500;line-height:1.7}
-.legenda i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
-.fase-tag{font-size:9.5px;background:#fff;color:var(--emas);padding:3px 8px;border-radius:999px;font-weight:800;margin-left:6px}
-
+select,input,textarea{width:100%;padding:9px;border:1px solid var(--garis);border-radius:9px;font-size:13px;margin:4px 0 10px;font-family:inherit}
+textarea{min-height:120px;font-family:monospace;font-size:11.5px}
+label{font-size:11px;font-weight:700;color:var(--abu)}
+/* login */
 #loginOv{position:fixed;inset:0;background:rgba(8,26,18,.78);backdrop-filter:blur(5px);z-index:2000;display:flex;align-items:center;justify-content:center;padding:16px}
 #loginOv .box{background:#fff;border-radius:18px;padding:22px;width:min(400px,94vw)}
 #loginOv h2{font-size:16px;color:var(--hijau);margin-bottom:2px}
 #loginOv .sub{font-size:11px;color:var(--abu);margin-bottom:14px}
-#loginOv label{font-size:11px;font-weight:700;color:var(--abu);display:block;margin:10px 0 4px}
-#loginOv select,#loginOv input{width:100%;padding:10px;border:1px solid var(--garis);border-radius:9px;font-size:13px}
-.peranbtn{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
-.peranbtn button{border:1.5px solid var(--garis);background:#F6F9F7;color:var(--abu);padding:10px 4px;font-size:11px}
-.peranbtn button.on{border-color:var(--hijau);background:#E8F1EC;color:var(--hijau)}
 #loginErr{color:var(--merah);font-size:11.5px;font-weight:700;min-height:15px;margin-top:8px}
-
+/* tables */
+table{width:100%;border-collapse:collapse;font-size:12px;background:#fff}
+th{background:var(--hijau);color:#fff;text-align:left;padding:8px;font-size:10.5px;text-transform:uppercase}
+td{padding:8px;border-bottom:1px solid var(--garis);vertical-align:top}
+tr:hover td{background:#F6FAF7}
+.aksi{display:flex;gap:6px;flex-wrap:wrap}
+.abtn{border:none;border-radius:10px;padding:8px 12px;font-size:11px;font-weight:800;cursor:pointer;min-height:34px;font-family:inherit;text-decoration:none;display:inline-flex;align-items:center}
+.abtn-kartu{background:#E8F1EC;color:var(--hijau)}.abtn-edit{background:#FFF7E6;color:#8A6116}.abtn-hapus{background:#FDECEC;color:var(--merah)}
+.hasil{margin-top:8px;font-size:12.5px;font-weight:700;color:var(--hijau);white-space:pre-wrap}
+.kolom2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.panduan{background:#fff;border:1px solid var(--garis);border-left:5px solid var(--emas);border-radius:12px;padding:12px 14px;margin-bottom:12px;font-size:12px;line-height:1.7}
+.panduan b{color:var(--hijau)}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:90px;background:#1F2A25;color:#fff;padding:10px 16px;border-radius:10px;font-size:12px;font-weight:700;z-index:3000;opacity:0;transition:.25s;pointer-events:none}
+.toast.err{background:var(--merah)}
+/* legenda */
+.legenda{position:absolute;bottom:12px;right:12px;background:#fff;padding:8px 10px;border-radius:10px;box-shadow:0 4px 14px rgba(0,0,0,.15);font-size:10.5px;z-index:500;line-height:1.7}
+.legenda i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+/* mode overlay */
 #modeOv{position:fixed;inset:0;background:rgba(8,26,18,.82);backdrop-filter:blur(6px);z-index:1900;display:flex;align-items:center;justify-content:center;padding:16px}
 #modeOv .box{display:grid;grid-template-columns:1fr 1fr;gap:12px;width:min(640px,94vw)}
 .md{background:#fff;border-radius:18px;padding:22px 18px;text-align:center;cursor:pointer;border:3px solid transparent;transition:.15s}
 .md:hover{border-color:var(--hijau);transform:translateY(-3px)}
-.md .em{font-size:44px}
-.md h3{font-size:16px;color:var(--hijau);margin:8px 0 6px}
-.md p{font-size:11.5px;color:#4A5B52;line-height:1.6}
+.md .em{font-size:44px}.md h3{font-size:16px;color:var(--hijau);margin:8px 0 6px}.md p{font-size:11.5px;color:#4A5B52;line-height:1.6}
 #modeOv .judul{text-align:center;color:#fff;font-size:15px;font-weight:800;margin-bottom:2px;grid-column:1/3}
 #modeOv .sub{text-align:center;color:#CDE7DA;font-size:11px;margin-bottom:10px;grid-column:1/3}
 @media(max-width:560px){#modeOv .box{grid-template-columns:1fr}}
-/* dropdown aksi */
-details.dd{background:#F2F7F4;border:1px solid var(--garis);border-radius:12px}
-details.dd summary{list-style:none;cursor:pointer;padding:11px 14px;font-size:12.5px;font-weight:800;color:var(--hijau);display:flex;justify-content:space-between;align-items:center}
-details.dd summary::-webkit-details-marker{display:none}
-details.dd summary::after{content:'▾'}
-details.dd[open] summary::after{content:'▴'}
-.dd-isi{padding:0 10px 10px;display:flex;flex-direction:column;gap:7px}
-.dd-isi button{width:100%;text-align:left}
+/* responsive */
+@media(max-width:1024px){.wrap{grid-template-columns:320px 1fr}}
+@media(max-width:900px){
+  .wrap{grid-template-columns:1fr;height:auto;padding:10px 10px 70px}
+  #peta{height:54vh;min-height:300px}
+  header{padding:10px 12px} header h1{font-size:14px}
+  .hstat span{font-size:10.5px;padding:4px 8px}
+  .vtab{display:flex;position:fixed;bottom:10px;left:50%;transform:translateX(-50%);background:var(--hijau);border-radius:999px;box-shadow:0 8px 24px rgba(11,40,25,.38);z-index:1200;overflow:hidden}
+  .vtab button{border:none;border-radius:0;background:transparent;color:#CDE7DA;padding:12px 18px;font-size:12.5px}
+  .vtab button.on{background:#fff;color:var(--hijau)}
+  body.tampil-panel .peta-wrap{display:none}
+  body:not(.tampil-panel) .panel{display:none}
+  .kolom2{grid-template-columns:1fr}
+}
 </style>
 </head>
 <body>
+
 <header>
-  <div><h1>🕌 IPHI TAMBAKROMO</h1><small>Dashboard Ketua Regu · Makkah — Tracking Amanah Mengawal Barisan · Awasi Kendali Rombongan · Optimalisasi Manajemen Operasional</small></div>
+  <div class="brand"><h1>🕌 IPHI TAMBAKROMO</h1><small>Tracking Amanah Mengawal Barisan · Awasi Kendali Rombongan · Optimalisasi Manajemen Operasional</small></div>
+  <div class="wtoggle" id="wajahToggle" style="display:none">
+    <button id="wSim" onclick="pilihWajah('latihan')">🥾 Simulasi</button>
+    <button id="wNyata" onclick="pilihWajah('nyata')">🕋 Tracking</button>
+  </div>
+  <div id="topbar" style="display:none">
+    <span id="sesiInfo"></span>
+    <button id="btnKeluar" onclick="keluar()">🚪 Keluar</button>
+  </div>
   <div class="hstat" id="stat"></div>
-  <span id="sesiInfo" style="display:none;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:5px 12px;font-size:11px;font-weight:700;color:#fff"></span>
-  <a href="admin.html" id="linkAdmin" style="display:none;color:#fff;font-size:11.5px;font-weight:700;background:rgba(255,255,255,.18);padding:6px 11px;border-radius:999px;text-decoration:none">🛂 Kelola</a>
-  <a href="latihan.html" target="_blank" style="color:#fff;font-size:11.5px;font-weight:700;background:rgba(255,255,255,.18);padding:6px 11px;border-radius:999px;text-decoration:none">🥾 Latihan</a>
-  <button onclick="keluar()" id="btnKeluar" style="display:none;background:rgba(180,35,42,.85);color:#fff;border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:6px 14px;font-size:11.5px;font-weight:800;cursor:pointer;font-family:inherit">🚪 Keluar</button>
 </header>
+
+<nav id="nav" style="display:none"></nav>
+
+<!-- ==== LOGIN ==== -->
+<div id="loginOv" style="display:none"><div class="box">
+  <h2>🕌 IPHI TAMBAKROMO</h2>
+  <div class="sub">Masuk dengan nama pengguna Anda. KaRom melihat seluruh regu, KaRu hanya regunya, Admin akses penuh.</div>
+  <label>Nama Pengguna</label><input id="loginUser" placeholder="admin / karom / karu1 … karu5" autocomplete="username">
+  <label>Kata Sandi</label><input id="loginKode" type="password" placeholder="••••••" autocomplete="current-password">
+  <div id="loginErr"></div>
+  <button class="btn b1" style="width:100%;margin-top:10px" onclick="doLogin()">Masuk</button>
+  <div style="font-size:9.5px;color:var(--abu);margin-top:10px;text-align:center">Akun awal: <b>admin</b>/123 · <b>karom</b>/123 · <b>karu1–karu5</b>/123456 — segera ganti oleh Admin.</div>
+</div></div>
 
 <div id="modeOv" style="display:none"><div class="box">
   <div class="judul">🕌 IPHI TAMBAKROMO</div>
-  <div class="sub">Anda sedang berada dalam kondisi yang mana? (bisa diganti kapan saja lewat menu Mode)</div>
-  <div class="md" onclick="pilihMode('latihan')">
-    <div class="em">🥾</div><h3>LATIHAN</h3>
-    <p>Kita masih di Indonesia. Zona ritual diletakkan di sekitar posisi Anda — berlatih check-in, SOS, dan (menyusul) latihan jalan setara jarak Makkah bersama rombongan.</p>
-  </div>
-  <div class="md" onclick="pilihMode('kenyataan')">
-    <div class="em">🕋</div><h3>KENYATAAN</h3>
-    <p>Sudah di Makkah / titik nyata. Zona memakai koordinat sebenarnya (kalibrasi titik kunci / preset hotel) — GPS apa adanya, tanpa simulasi.</p>
-  </div>
+  <div class="sub">Tracking Amanah Mengawal Barisan · Anda sedang dalam kondisi yang mana? (bisa diganti kapan saja lewat tombol atas)</div>
+  <div class="md" onclick="pilihWajah('latihan')"><div class="em">🥾</div><h3>SIMULASI</h3><p>Latihan ibadah &amp; jarak sesuai aslinya, sebelum berangkat. Zona diletakkan di sekitar posisi Anda.</p></div>
+  <div class="md" onclick="pilihWajah('nyata')"><div class="em">🕋</div><h3>TRACKING</h3><p>Di Makkah / titik nyata. Zona memakai koordinat sebenarnya; KaRu mengawal rombongan.</p></div>
 </div></div>
-<div id="loginOv" style="display:none"><div class="box">
-  <h2>🕌 IPHI TAMBAKROMO</h2>
-  <div class="sub">Masuk dengan nama pengguna Anda — KaRom melihat seluruh regu, KaRu hanya regunya, Admin akses penuh + manajemen pengguna.</div>
-  <label>Nama Pengguna</label><input id="loginUser" placeholder="admin / karom / karu1 … karu5" onkeydown="if(event.key==='Enter')document.getElementById('loginKode').focus()">
-  <label>Kata Sandi</label><input id="loginKode" type="password" placeholder="••••••" onkeydown="if(event.key==='Enter')doLogin()">
-  <div id="loginErr"></div>
-  <button class="b1" style="width:100%;margin-top:10px" onclick="doLogin()">Masuk</button>
-  <div style="font-size:9.5px;color:var(--abu);margin-top:10px;text-align:center">Akun awal: <b>admin</b>/123 · <b>karom</b>/123 · <b>karu1–karu5</b>/123456 — dapat diubah Admin di menu 👥 Pengguna</div>
-</div></div>
-<div class="utama">
-  <div style="position:relative" class="peta-wrap"><div id="peta"></div>
-    <div class="legenda" style="bottom:14px;right:14px" id="legenda"></div>
-  </div>
 
-  <div class="panel">
-    <div class="kartu">
-      <h3><i class="fas fa-people-group"></i> Jamaah — status terkini</h3>
-      <div id="daftar"></div>
+<!-- ==== VIEW: DASHBOARD ==== -->
+<div id="view-dash" class="view on">
+  <div class="wrap">
+    <div class="panel">
+      <div class="kartu"><h3><i class="fas fa-people-group"></i> Jamaah — status terkini <span id="viewTag"></span></h3><div id="daftar"></div></div>
+      <div class="kartu"><h3>🕋 Rangkaian Ibadah</h3><div id="tahapList" style="font-size:11px;line-height:1.5">—</div></div>
+      <div class="kartu"><h3>📍 Jarak antar Titik Kunci</h3><div id="jarakList" style="font-size:11px;line-height:1.8;color:var(--text2)">—</div></div>
+      <div class="kartu"><h3>🔔 Kejadian (live)</h3><div id="kejadian"></div></div>
+      <div class="kartu"><h3>Aksi Cepat</h3><div class="baris-tombol">
+        <button class="btn b2" onclick="bukaCheckin()">✅ Check-in</button>
+        <button class="btn b3" onclick="bukaSOS()">🆘 SOS Uji</button>
+      </div></div>
     </div>
-    <div class="kartu">
-      <h3><i class="fas fa-list-ol"></i> 🕋 Rangkaian Ibadah Haji</h3>
-      <div id="tahapList" style="font-size:11px;line-height:1.5">—</div>
-    </div>
-    <div class="kartu">
-      <h3><i class="fas fa-ruler"></i> Jarak antar Titik Kunci</h3>
-      <div id="jarakList" style="font-size:11px;line-height:1.8;color:var(--text2)">—</div>
-    </div>
-    <div class="kartu">
-      <h3><i class="fas fa-bell"></i> Kejadian (live)</h3>
-      <div id="kejadian"></div>
-    </div>
-    <div class="kartu">
-      <h3><i class="fas fa-gears"></i> Simulasi &amp; Aksi</h3>
-      <div class="baris-tombol">
-        <button class="b2" onclick="bukaCheckin()">✅ Check-in Manual</button>
-        <button class="b3" onclick="bukaSOS()">🆘 SOS Uji</button>
-        <button class="b1" onclick="toggleSim()" id="btnSim">▶ Simulasi</button>
-      </div>
-      <details class="dd" style="margin-top:9px">
-        <summary>🎯 Mode &amp; Zona <span id="modeBadge" style="font-size:10px;background:#E8F1EC;color:var(--hijau);border-radius:999px;padding:2px 9px"></span></summary>
-        <div class="dd-isi">
-          <button class="b2" onclick="modeLatihan()">🥾 Mode Latihan — zona di posisi saya (Indonesia)</button>
-          <button class="b2" onclick="modeMakkah()">🕋 Mode Kenyataan / Makkah — zona koordinat asli</button>
-          <button class="b2" onclick="bukaKal()">🎯 Kalibrasi Titik Kunci (pindahkan zona ke tempat nyata)</button>
-          <button class="b-abu" onclick="gantiMode()">↔ Ganti Mode Latihan/Kenyataan</button>
-        </div>
-      </details>
-      <details class="dd" style="margin-top:7px">
-        <summary>🧰 Alat Lanjutan</summary>
-        <div class="dd-isi">
-          <a href="sim.html" target="_blank"><button class="b-abu">🧪 Panel Simulator Perangkat</button></a>
-          <a href="latihan.html" target="_blank"><button class="b-abu">🥾 Latihan Mandiri Jamaah (bagikan pra-berangkat)</button></a>
-          <a href="jamaah.html?id=jm02" target="_blank"><button class="b-abu">🪪 Contoh Kartu Jamaah</button></a>
-          <a href="kartu-semua.html" target="_blank"><button class="b-abu">🖨️ Cetak Kartu (massal)</button></a>
-        </div>
-      </details>
-      <p style="font-size:10px;color:var(--abu);margin-top:8px;line-height:1.6">Sehari-hari cukup 3 tombol di atas. Menu lain dilipat di dropdown. Kartu jamaah dibagikan lewat menu Kelola Jamaah (🪪).</p>
-    </div>
+    <div class="peta-wrap"><div id="peta"></div><div class="legenda" id="legenda"></div></div>
   </div>
 </div>
 
+<!-- ==== VIEW: KELOLA JAMAAH ==== -->
+<div id="view-kelola" class="view">
+  <div class="panduan"><b>Manajemen Jamaah (roster rombongan)</b> — data ini dipakai untuk Simulasi (latihan) dan Tracking (Makkah). Tambah manual atau tempel dari Excel. Setiap jamaah mendapat kartu QR digital.</div>
+  <div class="kartu">
+    <div class="baris-tombol" style="margin-bottom:12px">
+      <button class="btn b1" onclick="bukaTambah()">＋ Tambah Jamaah</button>
+      <button class="btn b2" onclick="bukaImpor()">📋 Impor Tempel Excel</button>
+      <a class="btnpl" href="kartu-semua.html" target="_blank">🖨️ Cetak Kartu Massal</a>
+      <button class="btn b-abu" onclick="muatJamaah()">🔄 Segarkan</button>
+    </div>
+    <div style="overflow:auto"><table id="tabelJamaah"><thead><tr><th>Nama</th><th>Paspor</th><th>Umur</th><th>Perangkat</th><th>Gelang</th><th>Catatan</th><th>Aksi</th></tr></thead><tbody></tbody></table></div>
+    <div class="hasil" id="hasilKelola"></div>
+  </div>
+</div>
+
+<!-- ==== VIEW: PENGUNA (admin) ==== -->
+<div id="view-pengguna" class="view">
+  <div class="panduan"><b>Manajemen Pengguna</b> — peran: <b>Admin</b> (penuh), <b>KaRom</b> (semua regu), <b>KaRu</b> (1 regu). Akses ditegakkan di <b>server</b>.</div>
+  <div class="kartu">
+    <div class="baris-tombol" style="margin-bottom:12px">
+      <button class="btn b1" onclick="bukaUser()">＋ Tambah Pengguna</button>
+      <button class="btn b-abu" onclick="muatUsers()">🔄 Segarkan</button>
+    </div>
+    <div style="overflow:auto"><table id="tabelUser"><thead><tr><th>Pengguna</th><th>Peran</th><th>Regu</th><th>Status</th><th>Aksi</th></tr></thead><tbody></tbody></table></div>
+    <div class="hasil" id="hasilUser"></div>
+  </div>
+</div>
+
+<!-- ==== VIEW: SIMULASI setup ==== -->
+<div id="view-simulasi" class="view">
+  <div class="panduan"><b>🥾 Setup Simulasi</b> — buat sesi latihan, letakkan zona ritual <b>di sekitar posisi Anda</b> dengan <b>proporsi jarak asli</b>, lalu jalankan latihan regu / perangkat.</div>
+  <div class="kartu">
+    <h3>Tambah Sesi Latihan</h3>
+    <input id="sesiNama" placeholder="Nama sesi (mis. Latihan Regu 1 – 22 Sep)  ">
+    <input id="sesiRegu" placeholder="Regu (opsional, mis. Regu 1 – Wisata Iman)">
+    <button class="btn b1" onclick="buatSesi()">＋ Buat Sesi</button>
+  </div>
+  <div class="kartu">
+    <h3>Set Zona di Sekitar Posisi Saya</h3>
+    <p style="font-size:12px;color:#4A5B52;margin-bottom:8px">Zona ritual diletakkan di sekitar lokasi Anda dengan jarak <b>proporsional</b> terhadap jarak asli (hotel→masjid 2,5 km; →Mina ~7 km; →Arafah ~9 km; →Muzdalifah ~8 km).</p>
+    <button class="btn b1" onclick="initZonaLatihan()">📡 Letakkan Zona di Posisi Saya</button>
+  </div>
+  <div class="kartu"><h3>Alat</h3><div class="baris-tombol">
+    <a class="btnpl" href="latihan.html" target="_blank">🥾 Latihan Mandiri (odometer)</a>
+    <a class="btnpl" style="background:#0E7490" href="sim.html" target="_blank">🧪 Simulator Perangkat</a>
+  </div></div>
+  <div class="kartu"><h3>Daftar Sesi Latihan</h3><div id="daftarSesi" style="font-size:12px;line-height:1.8"></div></div>
+</div>
+
+<!-- dialogs -->
 <dialog id="dlg">
-  <h3 id="dlgJudul" style="color:var(--hijau);margin-bottom:10px"></h3>
+  <h3 id="dlgJudul" style="color:var(--hijau);margin-bottom:8px"></h3>
   <label>Jamaah</label><select id="dlgJamaah"></select>
-  <div id="dlgZonaWrap"><label>Lokasi (zona simulasi)</label>
-  <select id="dlgZona"></select></div>
+  <div id="dlgZonaWrap"><label>Lokasi (zona)</label><select id="dlgZona"></select></div>
   <div class="baris-tombol" style="justify-content:flex-end;margin-top:6px">
-    <button class="b-abu" onclick="dlg.close()">Batal</button>
-    <button class="b1" id="dlgOk">Kirim</button>
+    <button class="btn b-abu" onclick="dlg.close()">Batal</button><button class="btn b1" id="dlgOk">Kirim</button>
   </div>
 </dialog>
 
+<dialog id="dlgForm">
+  <h3 id="fJudul" style="color:var(--hijau)">Tambah Jamaah</h3>
+  <label>Nama Lengkap (dengan gelar) *</label><input id="fNama" placeholder="Hj. Siti Aminah">
+  <div class="kolom2">
+    <div><label>No. Paspor</label><input id="fPaspor"></div><div><label>No. HP (WA)</label><input id="fHp"></div>
+    <div><label>Usia</label><input id="fUmur" type="number"></div><div><label>Regu</label><input id="fRegu"></div>
+  </div>
+  <label>Hotel</label><input id="fHotel" placeholder="Hotel Al-Safa">
+  <label>Perangkat</label>
+  <select id="fHP"><option value="1">📱 Bawa smartphone aktif</option><option value="0">⌚ Hanya gelang BLE (lansia)</option></select>
+  <div id="wrapBeacon"><label>ID Gelang (untuk lansia)</label><input id="fBeacon"></div>
+  <label>Catatan</label><input id="fCatatan">
+  <label>Foto (otomatis dikompres)</label>
+  <div style="display:flex;gap:10px;align-items:center">
+    <img id="fFotoPrev" style="width:56px;height:56px;border-radius:12px;object-fit:cover;border:1px solid var(--garis);display:none">
+    <input type="file" id="fFoto" accept="image/*" capture="environment" style="flex:1" onchange="pilihFoto(this)">
+    <button type="button" class="btn b-abu" onclick="hapusFoto()" id="fFotoHapus" style="display:none">🗑️</button>
+  </div>
+  <div class="baris-tombol" style="justify-content:flex-end;margin-top:14px">
+    <button class="btn b-abu" onclick="dlgForm.close()">Batal</button><button class="btn b1" onclick="simpanForm()">Simpan</button>
+  </div>
+</dialog>
+
+<dialog id="dlgImpor">
+  <h3 style="color:var(--hijau)">📋 Impor Tempel dari Excel</h3>
+  <p style="font-size:12px;line-height:1.6;color:#33423B">Salin blok dari Excel, tempel di bawah. Urutan: <b>Nama · Paspor · HP · Umur · Ber-HP (ya/tidak) · ID Gelang · Catatan</b>. Baris berprefix <code>#</code> diabaikan.</p>
+  <textarea id="impTeks" placeholder="H. Yusuf Mansur\tX1189501\t0812-3333\t60\tya\t\t—\nHj. Rohmah Solehah\tX1189502\t0812-3334\t72\ttidak\tFSC-A215\tlansia, gelang BLE"></textarea>
+  <div class="kolom2"><div><label>Regu (sama semua)</label><input id="impRegu"></div><div><label>Hotel (sama semua)</label><input id="impHotel"></div></div>
+  <div class="baris-tombol" style="justify-content:flex-end;margin-top:14px">
+    <button class="btn b-abu" onclick="dlgImpor.close()">Batal</button><button class="btn b1" onclick="jalankanImpor()">Impor Sekarang</button>
+  </div>
+  <div class="hasil" id="impHasil"></div>
+</dialog>
+
+<dialog id="dlgUser">
+  <h3 id="uJudul" style="color:var(--hijau)">Tambah Pengguna</h3>
+  <label>Nama Pengguna *</label><input id="uUser" placeholder="mis. karu6">
+  <label>Nama / Jabatan</label><input id="uNama">
+  <label>Peran *</label>
+  <select id="uPeran"><option value="ketua-regu">🚩 Ketua Regu (KaRu)</option><option value="ketrom">🧭 Ketua Rombongan (KaRom)</option><option value="admin">🛂 Admin</option></select>
+  <div id="uWrapRegu"><label>Regu yang diawasi (untuk KaRu) *</label><input id="uRegu" placeholder="mis. Regu 6 - Wisata Iman"></div>
+  <label>Kata Sandi *</label><input id="uSandi" placeholder="min. 4 karakter">
+  <div class="baris-tombol" style="justify-content:flex-end;margin-top:14px">
+    <button class="btn b-abu" onclick="dlgUser.close()">Batal</button><button class="btn b1" onclick="simpanUser()">Simpan</button>
+  </div>
+</dialog>
+
+<dialog id="dlgKal">
+  <h3 style="color:var(--hijau);margin-bottom:8px">🎯 Kalibrasi Titik Kunci</h3>
+  <label>Titik kunci</label><select id="kalZona"></select>
+  <label>Nama (opsional)</label><input id="kalNama" placeholder="nama baru bila perlu">
+  <label>Radius (meter, opsional)</label><input id="kalRadius" type="number" placeholder="mis. 300">
+  <div class="baris-tombol" style="justify-content:flex-end;margin-top:8px">
+    <button class="btn b-abu" onclick="dlgKal.close()">Batal</button><button class="btn b1" onclick="kirimKal()">📡 Gunakan Posisi Saya</button>
+  </div>
+</dialog>
+
+<div id="toast" class="toast"></div>
 <div class="vtab" style="display:none">
   <button id="tabPetaBtn" class="on" onclick="tabPeta()">🗺️ Peta</button>
-  <button id="tabPanelBtn" onclick="tabPanel()">📋 Jamaah</button>
+  <button id="tabPanelBtn" onclick="tabPanel()">📋 Panel</button>
 </div>
+
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="app.js"></script>
 </body>

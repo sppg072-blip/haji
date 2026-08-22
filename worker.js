@@ -1,46 +1,71 @@
 /* IPHI TAMBAKROMO — Tracking Amanah Mengawal Barisan
-   Worker: API JSON + aset statis. Geofence = jarak haversine terhadap zona lingkaran.
-   Fase 1: check-in/SOS/kartu · Fase 2: POST /api/ping (app jamaah) · Fase 3: POST /api/ble (gelang via radar HP) */
+   Simulasi (latihan, sesuai jarak asli, pra-berangkat)
+   Tracking (kenyataan / Makkah, KaRu mengawal rombongan)
+
+   Desain:
+   - Autentikasi token (Bearer) + hash kata sandi (SHA-256 + salt via Web Crypto).
+   - Otorisasi peran DI SERVER (admin | ketrom | ketua-regu).
+   - Pemisahan data per WAJAH (mode='latihan'|'nyata') dan per SESI latihan.
+   - Geofence = jarak haversine terhadap zona lingkaran. */
 
 const JSON_HDR = { 'content-type': 'application/json; charset=utf-8' };
 const j = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: JSON_HDR });
+const nowISO = () => new Date().toISOString();
 
+/* ---------- util geo ---------- */
 function jarakM(aLat, aLng, bLat, bLng) {
   const R = 6371000, rad = Math.PI / 180;
   const dLat = (bLat - aLat) * rad, dLng = (bLng - aLng) * rad;
   const x = Math.sin(dLat / 2) ** 2 + Math.cos(aLat * rad) * Math.cos(bLat * rad) * Math.sin(dLng / 2) ** 2;
   return R * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
 }
-const nowISO = () => new Date().toISOString();
+const mToLat = (m) => m / 111320;
+// offset longitude tergantung lintang (koreksi cos)
+const mToLng = (m, lat) => m / (111320 * Math.cos(lat * Math.PI / 180));
 
-async function semuaJamaah(DB) {
-  const { results } = await DB.prepare('SELECT * FROM jamaah ORDER BY nama').all();
-  return results || [];
-}
-async function zona(DB) {
-  const { results } = await DB.prepare('SELECT * FROM zona').all();
-  return results || [];
-}
 function zonaTerdekat(zonas, lat, lng) {
   let terbaik = null;
   for (const z of zonas) {
     const d = jarakM(lat, lng, z.lat, z.lng);
     if (d <= z.radius && (!terbaik || d < terbaik.jarak)) terbaik = { id: z.id, zona: z.nama, jarak: Math.round(d) };
   }
-  return terbaik; // null = di luar semua zona
+  return terbaik;
 }
 
-async function catatPosisiKejadian(DB, jamaahId, lat, lng, sumber, akurasi) {
+/* ---------- util kripto (Web Crypto) ---------- */
+async function sha256Hex(str) {
+  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+  return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+}
+async function buatSandi(sandi) {
+  const salt = [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, '0')).join('');
+  const hash = await sha256Hex(salt + ':' + sandi);
+  return { salt, hash };
+}
+function tokenAcak() {
+  const tok = [...crypto.getRandomValues(new Uint8Array(24))].map(x => x.toString(16).padStart(2, '0')).join('');
+  return 't_' + tok;
+}
+
+/* ---------- util data ---------- */
+async function semuaJamaah(DB, mode, sesiId) {
+  const { results } = await DB.prepare('SELECT * FROM jamaah ORDER BY nama').all();
+  return results || [];
+}
+async function zona(DB, mode, sesiId) {
+  const { results } = await DB.prepare('SELECT * FROM zona WHERE mode=? AND sesi_id=? ORDER BY nama').bind(mode, sesiId).all();
+  return results || [];
+}
+async function catatPosisiKejadian(DB, mode, sesiId, jamaahId, lat, lng, sumber, akurasi) {
   const t = nowISO();
-  await DB.prepare('INSERT INTO posisi (jamaah_id, lat, lng, akurasi, sumber, waktu) VALUES (?,?,?,?,?,?)')
-    .bind(jamaahId, lat, lng, akurasi || null, sumber, t).run();
-  const zonas = await zona(DB);
+  await DB.prepare('INSERT INTO posisi (sesi_id, mode, jamaah_id, lat, lng, akurasi, sumber, waktu) VALUES (?,?,?,?,?,?,?,?)')
+    .bind(sesiId, mode, jamaahId, lat, lng, akurasi || null, sumber, t).run();
+  const zonas = await zona(DB, mode, sesiId);
   const zt = zonaTerdekat(zonas, lat, lng);
   const zonaSekarang = zt ? zt.zona : null;
-  // kejadian geofence: bandingkan zona terakhir dari posisi sebelumnya
   const prev = await DB.prepare(
-    `SELECT p.lat, p.lng FROM posisi p WHERE p.jamaah_id=? AND p.id < (SELECT MAX(id) FROM posisi WHERE jamaah_id=?) ORDER BY p.id DESC LIMIT 1`
-  ).bind(jamaahId, jamaahId).first();
+    `SELECT p.lat, p.lng FROM posisi p WHERE p.sesi_id=? AND p.mode=? AND p.jamaah_id=? AND p.id < (SELECT MAX(id) FROM posisi WHERE sesi_id=? AND mode=? AND jamaah_id=?) ORDER BY p.id DESC LIMIT 1`
+  ).bind(sesiId, mode, jamaahId, sesiId, mode, jamaahId).first();
   let zonaSebelum = null;
   if (prev) { const pz = zonaTerdekat(zonas, prev.lat, prev.lng); zonaSebelum = pz ? pz.zona : null; }
   const kejadian = [];
@@ -49,7 +74,7 @@ async function catatPosisiKejadian(DB, jamaahId, lat, lng, sumber, akurasi) {
   if (zonaSekarang && zonaSekarang !== zonaSebelum) kejadian.push(['masuk_zona', zonaSekarang, `Masuk zona ${zonaSekarang}`]);
   else if (!zonaSekarang && zonaSebelum) kejadian.push(['keluar_zona', zonaSebelum, `Keluar dari zona ${zonaSebelum}`]);
   if (sumber === 'ble') kejadian.push(['ble_terlihat', zonaSekarang, `Gelang terdeteksi radar HP${zt ? ' — ' + zonaSekarang : ''}`]);
-  /* RANGKAIAN IBADAH: baru masuk zona tahap berikutnya -> maju */
+  /* Rangkaian 7 tahap: masuk zona tahap berikutnya -> maju */
   if (zt && zonaSebelum !== zonaSekarang) {
     const jm = await DB.prepare('SELECT tahap FROM jamaah WHERE id=?').bind(jamaahId).first();
     const tahapSkrg = (jm && jm.tahap) || 1;
@@ -60,105 +85,275 @@ async function catatPosisiKejadian(DB, jamaahId, lat, lng, sumber, akurasi) {
     }
   }
   for (const k of kejadian) {
-    await DB.prepare('INSERT INTO kejadian (jamaah_id, tipe, zona, keterangan, waktu) VALUES (?,?,?,?,?)')
-      .bind(jamaahId, k[0], k[1], k[2], t).run();
+    await DB.prepare('INSERT INTO kejadian (sesi_id, mode, jamaah_id, tipe, zona, keterangan, waktu) VALUES (?,?,?,?,?,?,?)')
+      .bind(sesiId, mode, jamaahId, k[0], k[1], k[2], t).run();
   }
   return { zonaSekarang, kejadian };
+}
+
+/* ---------- skema & seed idempoten ---------- */
+async function kolomAda(DB, tabel, kolom) {
+  const { results } = await DB.prepare(`PRAGMA table_info(${tabel})`).all();
+  return (results || []).some(c => c.name === kolom);
+}
+/* Migrasi D1 dari skema lama (4 tabel) ke skema baru (9 tabel) tanpa kehilangan data.
+   CREATE TABLE IF NOT EXISTS tidak menambah kolom ke tabel yang sudah ada, jadi kita
+   tambahkan kolom baru & ubah PRIMARY KEY zona secara eksplisit. */
+async function migrasi(DB) {
+  // jamaah.tahap
+  if (!(await kolomAda(DB, 'jamaah', 'tahap'))) {
+    try { await DB.prepare('ALTER TABLE jamaah ADD COLUMN tahap INTEGER DEFAULT 1').run(); } catch (e) {}
+  }
+  // posisi & kejadian: sesi_id, mode
+  for (const t of ['posisi', 'kejadian']) {
+    if (!(await kolomAda(DB, t, 'sesi_id'))) { try { await DB.prepare(`ALTER TABLE ${t} ADD COLUMN sesi_id TEXT`).run(); } catch (e) {} }
+    if (!(await kolomAda(DB, t, 'mode'))) { try { await DB.prepare(`ALTER TABLE ${t} ADD COLUMN mode TEXT`).run(); } catch (e) {} }
+  }
+  // zona: tambah kolom lalu pastikan PK komposit (sesi_id, id)
+  if (!(await kolomAda(DB, 'zona', 'sesi_id'))) { try { await DB.prepare('ALTER TABLE zona ADD COLUMN sesi_id TEXT').run(); } catch (e) {} }
+  if (!(await kolomAda(DB, 'zona', 'mode'))) { try { await DB.prepare('ALTER TABLE zona ADD COLUMN mode TEXT').run(); } catch (e) {} }
+  const zi = (await DB.prepare('PRAGMA table_info(zona)').all()).results || [];
+  const pk = zi.filter(c => c.pk > 0).map(c => c.name);
+  const komposit = pk.length === 2 && pk.includes('sesi_id');
+  if (!komposit) {
+    try {
+      await DB.prepare('DROP TABLE IF EXISTS zona_lama').run();
+      await DB.prepare('ALTER TABLE zona RENAME TO zona_lama').run();
+      await DB.prepare('CREATE TABLE zona (id TEXT NOT NULL, sesi_id TEXT NOT NULL, mode TEXT NOT NULL, nama TEXT NOT NULL, lat REAL, lng REAL, radius INTEGER, warna TEXT, PRIMARY KEY (sesi_id, id))').run();
+      await DB.prepare('INSERT INTO zona (id, sesi_id, mode, nama, lat, lng, radius, warna) SELECT id, COALESCE(sesi_id, ?), COALESCE(mode, ?), nama, lat, lng, radius, warna FROM zona_lama').bind('live', 'nyata').run();
+      await DB.prepare('DROP TABLE zona_lama').run();
+    } catch (e) {}
+  }
+  // backfill data lama ke sesi live/nyata
+  for (const t of ['posisi', 'kejadian', 'zona']) {
+    try { await DB.prepare(`UPDATE ${t} SET sesi_id=? WHERE sesi_id IS NULL`).bind('live').run(); } catch (e) {}
+    try { await DB.prepare(`UPDATE ${t} SET mode=? WHERE mode IS NULL`).bind('nyata').run(); } catch (e) {}
+  }
+}
+
+async function skema(DB) {
+  await DB.prepare(`CREATE TABLE IF NOT EXISTS jamaah (id TEXT PRIMARY KEY, nama TEXT NOT NULL, paspor TEXT, hp TEXT, umur INTEGER, regu TEXT, hotel TEXT, punya_hp INTEGER DEFAULT 1, beacon_id TEXT, catatan TEXT, foto TEXT, tahap INTEGER DEFAULT 1)`).run();
+  await DB.prepare(`CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, sandi TEXT, sandi_hash TEXT, salt TEXT, nama TEXT DEFAULT '', peran TEXT NOT NULL, regu TEXT DEFAULT '', aktif INTEGER DEFAULT 1)`).run();
+  await DB.prepare(`CREATE TABLE IF NOT EXISTS sesi (id TEXT PRIMARY KEY, nama TEXT NOT NULL, mode TEXT NOT NULL, regu TEXT DEFAULT '', waktu TEXT NOT NULL)`).run();
+  await DB.prepare(`CREATE TABLE IF NOT EXISTS zona (id TEXT NOT NULL, sesi_id TEXT NOT NULL, mode TEXT NOT NULL, nama TEXT NOT NULL, lat REAL, lng REAL, radius INTEGER, warna TEXT, PRIMARY KEY (sesi_id, id))`).run();
+  await DB.prepare(`CREATE TABLE IF NOT EXISTS posisi (id INTEGER PRIMARY KEY AUTOINCREMENT, sesi_id TEXT NOT NULL, mode TEXT NOT NULL, jamaah_id TEXT NOT NULL, lat REAL, lng REAL, akurasi INTEGER, sumber TEXT, waktu TEXT NOT NULL)`).run();
+  await DB.prepare(`CREATE TABLE IF NOT EXISTS kejadian (id INTEGER PRIMARY KEY AUTOINCREMENT, sesi_id TEXT NOT NULL, mode TEXT NOT NULL, jamaah_id TEXT, tipe TEXT, zona TEXT, keterangan TEXT, waktu TEXT NOT NULL)`).run();
+  await DB.prepare(`CREATE TABLE IF NOT EXISTS tahap (urutan INTEGER PRIMARY KEY, nama TEXT NOT NULL, zona_id TEXT NOT NULL)`).run();
+  await DB.prepare(`CREATE TABLE IF NOT EXISTS latihan (id INTEGER PRIMARY KEY AUTOINCREMENT, sesi_id TEXT, mode TEXT DEFAULT 'latihan', jamaah_id TEXT, nama TEXT, target_m INTEGER, jarak_m REAL, durasi_s INTEGER, selesai INTEGER DEFAULT 0, waktu TEXT NOT NULL)`).run();
+  await DB.prepare(`CREATE TABLE IF NOT EXISTS token (token TEXT PRIMARY KEY, user_id TEXT NOT NULL, waktu TEXT NOT NULL, expires TEXT NOT NULL)`).run();
+  await DB.prepare('CREATE INDEX IF NOT EXISTS idx_posisi ON posisi(jamaah_id, id DESC)').run();
+  await DB.prepare('CREATE INDEX IF NOT EXISTS idx_kejadian ON kejadian(id DESC)').run();
+  await DB.prepare('CREATE INDEX IF NOT EXISTS idx_zona_mode ON zona(sesi_id, mode)').run();
+  await DB.prepare('CREATE INDEX IF NOT EXISTS idx_posisi_mode ON posisi(sesi_id, mode, jamaah_id)').run();
+}
+
+const ZONA_MAKKAH = [
+  ['z_haram', 'Masjidil Haram', 21.42251, 39.82616, 450, '#B4232A'],
+  ['z_mina', 'Mina (Area Tenda)', 21.41333, 39.89389, 1500, '#12855A'],
+  ['z_arafah', 'Padang Arafah', 21.35486, 39.98413, 2200, '#B48A2F'],
+  ['z_muzd', 'Muzdalifah', 21.38763, 39.94142, 1500, '#4338CA'],
+  ['z_hotel', 'Hotel (Markas Regu)', 21.42650, 39.81870, 250, '#0E7490'],
+];
+async function seed(DB) {
+  // migrasi dulu: pada DB lama ia menambah kolom/ubah PK; pada DB baru ia no-op (semua dibungkus try/catch).
+  await migrasi(DB);
+  await skema(DB);
+  // akun default (dibuat sekali)
+  const uAda = await DB.prepare('SELECT COUNT(*) c FROM users').first();
+  if (!uAda || !uAda.c) {
+    const akun = [
+      ['u_admin', 'admin', '123', 'Admin IPHI', 'admin', ''],
+      ['u_karom', 'karom', '123', 'Ketua Rombongan', 'ketrom', ''],
+    ];
+    for (let n = 1; n <= 5; n++) akun.push([`u_karu${n}`, `karu${n}`, '123456', `Ketua Regu ${n}`, 'ketua-regu', `Regu ${n} – Wisata Iman`]);
+    for (const a of akun) {
+      const s = await buatSandi(a[2]); // sandi awal di-hash; kolom legacy sandi dibiarkan kosong
+      await DB.prepare('INSERT INTO users (id, username, sandi, sandi_hash, salt, nama, peran, regu, aktif) VALUES (?,?,?,?,?,?,?,?,1)')
+        .bind(a[0], a[1], '', s.hash, s.salt, a[3], a[4], a[5]).run();
+    }
+  }
+  // tahap 7
+  const tahapSeed = [
+    [1, 'Tiba di Makkah - masuk hotel (Tawaf Qudum)', 'z_hotel'],
+    [2, 'Umrah Tamattu (Tawaf, Sai, Tahallul)', 'z_haram'],
+    [3, 'Hari Tarwiyah - berangkat & mabit di Mina', 'z_mina'],
+    [4, 'WUKUF DI ARAFAH (puncak haji)', 'z_arafah'],
+    [5, 'Mabit di Muzdalifah & meliki jumrah', 'z_muzd'],
+    [6, 'Jumrah Aqabah, Tahallul & Hari Tasyriq', 'z_mina'],
+    [7, "Tawaf Ifadah + Sai, Tawaf Wada' - pulang", 'z_haram'],
+  ];
+  const tAda = await DB.prepare('SELECT COUNT(*) c FROM tahap').first();
+  if (!tAda || !tAda.c) for (const t of tahapSeed) await DB.prepare('INSERT INTO tahap VALUES (?,?,?)').bind(...t).run();
+
+  // sesi tracking default ("live") — selalu pastikan ada
+  const sesiAda = await DB.prepare('SELECT COUNT(*) c FROM sesi WHERE mode=? ').bind('nyata').first();
+  if (!sesiAda || !sesiAda.c) {
+    await DB.prepare('INSERT INTO sesi (id, nama, mode, regu, waktu) VALUES (?,?,?,?,?)')
+      .bind('live', 'Pelacakan Nyata (Makkah)', 'nyata', '', nowISO()).run();
+  }
+
+  // Jika sudah ada jamaah (DB lama/diisi manual), JANGAN menyuntik data contoh lagi.
+  const jAda = await DB.prepare('SELECT COUNT(*) c FROM jamaah').first();
+  if (jAda && jAda.c > 0) return;
+
+  // zona asli Makkah untuk sesi live/nyata
+  for (let i = 0; i < ZONA_MAKKAH.length; i++) {
+    await DB.prepare('INSERT INTO zona (id, sesi_id, mode, nama, lat, lng, radius, warna) VALUES (?,?,?,?,?,?,?,?)')
+      .bind(ZONA_MAKKAH[i][0], 'live', 'nyata', ZONA_MAKKAH[i][1], ZONA_MAKKAH[i][2], ZONA_MAKKAH[i][3], ZONA_MAKKAH[i][4], ZONA_MAKKAH[i][5]).run();
+  }
+  // contoh jamaah
+  const jjm = [
+    ['jm01', 'H. Ahmad Syaifuddin', 'X1189421', '0812-3100-101', 67, 'Regu 1 – Wisata Iman', 'Hotel Al-Safa', 1, null, 'Ketua Regu (pembimbing pendamping)', 1],
+    ['jm02', 'Hj. Aminah Nurdiyanti', 'X1189422', '0812-3100-102', 63, 'Regu 1 – Wisata Iman', 'Hotel Al-Safa', 0, 'FSC-A172', 'Lansia, tidak bawa smartphone — GELANG BLE', 1],
+    ['jm03', 'H. Bambang Sutrisno', 'X1189423', '0812-3100-103', 58, 'Regu 2 – Wisata Iman', 'Hotel Al-Safa', 1, null, null, 1],
+    ['jm04', 'Hj. Chodijah Maulana', 'X1189424', '0812-3100-104', 71, 'Regu 2 – Wisata Iman', 'Hotel Al-Safa', 0, 'FSC-A188', 'Lansia, kursi roda — GELANG BLE', 1],
+    ['jm05', 'H. Daud Rakhman', 'X1189425', '0812-3100-105', 61, 'Regu 3 – Wisata Iman', 'Hotel Al-Safa', 1, null, null, 1],
+    ['jm06', 'Hj. Fatimah Az-Zahra', 'X1189426', '0812-3100-106', 66, 'Regu 3 – Wisata Iman', 'Hotel Al-Safa', 1, null, null, 1],
+    ['jm07', 'H. Ganjar Prakoso', 'X1189427', '0812-3100-107', 59, 'Regu 4 – Wisata Iman', 'Hotel Al-Safa', 1, null, null, 1],
+    ['jm08', 'Hj. Hasanah Budiyarti', 'X1189428', '0812-3100-108', 74, 'Regu 4 – Wisata Iman', 'Hotel Al-Safa', 0, 'FSC-A201', 'Lansia — GELANG BLE', 1],
+    ['jm09', 'H. Irfan Hakim', 'X1189429', '0812-3100-109', 55, 'Regu 5 – Wisata Iman', 'Hotel Al-Safa', 1, null, null, 1],
+    ['jm10', 'Hj. Jasmin Rahmawati', 'X1189430', '0812-3100-110', 62, 'Regu 5 – Wisata Iman', 'Hotel Al-Safa', 1, null, null, 1],
+  ];
+  for (const m of jjm) {
+    await DB.prepare('INSERT INTO jamaah (id, nama, paspor, hp, umur, regu, hotel, punya_hp, beacon_id, catatan, foto, tahap) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
+      .bind(m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], '', m[10]).run();
+  }
+  // posisi awal di hotel
+  for (const m of jjm) {
+    await catatPosisiKejadian(DB, 'nyata', 'live', m[0], 21.4265 + (Math.random() - .5) * 0.002, 39.8187 + (Math.random() - .5) * 0.002, 'checkin', 15);
+  }
+}
+
+/* ---------- otorisasi ---------- */
+async function auth(req, DB) {
+  const h = req.headers.get('authorization') || '';
+  const token = h.replace(/^Bearer\s+/i, '').trim() || req.headers.get('x-auth-token') || '';
+  if (!token) return null;
+  const row = await DB.prepare('SELECT * FROM token WHERE token=?').bind(token).first();
+  if (!row) return null;
+  if (row.expires && new Date(row.expires) < new Date()) { await DB.prepare('DELETE FROM token WHERE token=?').bind(token).run(); return null; }
+  const u = await DB.prepare('SELECT * FROM users WHERE id=? AND aktif=1').bind(row.user_id).first();
+  if (!u) return null;
+  return u;
+}
+// filter cakupan peran: ketua-regu hanya regunya
+function scopeJamaah(rows, user) {
+  if (user.peran === 'ketua-regu') {
+    const regu = (user.regu || '').trim();
+    return regu ? rows.filter(m => String(m.regu || '').trim() === regu) : [];
+  }
+  return rows;
+}
+function scopeKejadian(rows, user, jamaahIds) {
+  if (user.peran === 'ketua-regu') return rows.filter(k => !k.jamaah_id || jamaahIds.has(k.jamaah_id));
+  return rows;
+}
+
+/* ---------- endpoint helper: ambil mode + sesi dari request ---------- */
+function modeDari(req) {
+  const u = new URL(req.url);
+  return (u.searchParams.get('mode') || req.headers.get('x-mode') || 'nyata');
+}
+async function sesiIdDari(DB, req, mode) {
+  const u = new URL(req.url);
+  const sid = u.searchParams.get('sesi') || '';
+  if (sid) return sid;
+  if (mode === 'nyata') return 'live';
+  // latihan: sesi terbaru
+  const r = await DB.prepare('SELECT id FROM sesi WHERE mode=? ORDER BY waktu DESC LIMIT 1').bind('latihan').first();
+  return r ? r.id : '';
 }
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const path = url.pathname;
+    const method = request.method;
     const DB = env.DB;
     if (!path.startsWith('/api/')) return env.ASSETS.fetch(request);
 
-    /* ---------- LOGIN PERAN (kode akses, bisa dioverride via wrangler vars) ---------- */
-    const BUAT_TABEL_USERS = async () => {
-      await DB.prepare("CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, sandi TEXT NOT NULL, nama TEXT DEFAULT '', peran TEXT NOT NULL, regu TEXT DEFAULT '', aktif INTEGER DEFAULT 1)").run();
-      const uAda = await DB.prepare('SELECT COUNT(*) c FROM users').first();
-      if (!uAda || !uAda.c) {
-        const akun = [
-          ['u_admin', 'admin', '123', 'Admin IPHI', 'admin', ''],
-          ['u_karom', 'karom', '123', 'Ketua Rombongan', 'ketrom', ''],
-        ];
-        for (let n = 1; n <= 5; n++) akun.push([`u_karu${n}`, `karu${n}`, '123456', `Ketua Regu ${n}`, 'ketua-regu', `Regu ${n} – Wisata Iman`]);
-        for (const a of akun) await DB.prepare('INSERT INTO users VALUES (?,?,?,?,?,?,1)').bind(...a).run();
-      }
-    };
-    if (path === '/api/login' && request.method === 'POST') {
-      const b = await request.json();
-      await BUAT_TABEL_USERS(); /* buat tabel + akun default bila belum ada (aman utk DB lama) */
-      const u = await DB.prepare('SELECT * FROM users WHERE username=? AND sandi=? AND aktif=1')
-        .bind(String((b && b.user) || '').trim(), String((b && b.sandi) || '')).first();
+    /* ---------- SEED (idempoten; dipanggil aplikasi saat boot) ---------- */
+    if (path === '/api/seed' && method === 'POST') {
+      await seed(DB);
+      return j({ ok: true });
+    }
+
+    /* ---------- LOGIN ---------- */
+    if (path === '/api/login' && method === 'POST') {
+      await skema(DB);
+      const b = await request.json().catch(() => ({}));
+      const username = String((b && b.user) || '').trim();
+      const sandi = String((b && b.sandi) || '');
+      const u = await DB.prepare('SELECT * FROM users WHERE username=? AND aktif=1').bind(username).first();
       if (!u) return j({ ok: false, error: 'nama pengguna / kata sandi salah' }, 401);
-      return j({ ok: true, peran: u.peran, regu: u.regu || '', nama: u.nama || u.username, user: u.username });
-    }
-
-    /* ---------- SEED (idempoten) ---------- */
-    if (path === '/api/seed' && request.method === 'POST') {
-      try { await DB.prepare('ALTER TABLE jamaah ADD COLUMN foto TEXT').run(); } catch (e) {} /* migrasi otomatis v1.1 */
-      try { await DB.prepare('ALTER TABLE jamaah ADD COLUMN tahap INTEGER DEFAULT 1').run(); } catch (e) {} /* v1.2: rangkaian ibadah */
-      await DB.prepare('CREATE TABLE IF NOT EXISTS tahap (urutan INTEGER PRIMARY KEY, nama TEXT NOT NULL, zona_id TEXT NOT NULL)').run();
-      await DB.prepare("CREATE TABLE IF NOT EXISTS latihan (id INTEGER PRIMARY KEY AUTOINCREMENT, jamaah_id TEXT NOT NULL, target_m INTEGER, jarak_m REAL, durasi_s INTEGER, selesai INTEGER DEFAULT 0, waktu TEXT NOT NULL)").run();
-      const tahapSeed = [
-        [1, 'Tiba di Makkah - masuk hotel (Tawaf Qudum)', 'z_hotel'],
-        [2, 'Umrah Tamattu (Tawaf, Sai, Tahallul)', 'z_haram'],
-        [3, 'Hari Tarwiyah - berangkat & mabit di Mina', 'z_mina'],
-        [4, 'WUKUF DI ARAFAH (puncak haji)', 'z_arafah'],
-        [5, 'Mabit di Muzdalifah & meliki jumrah', 'z_muzd'],
-        [6, 'Jumrah Aqabah, Tahallul & Hari Tasyriq', 'z_mina'],
-        [7, "Tawaf Ifadah + Sai, Tawaf Wada' - pulang", 'z_haram'],
-      ];
-      const tahapAda = await DB.prepare('SELECT COUNT(*) c FROM tahap').first();
-      if (!tahapAda || !tahapAda.c) for (const t of tahapSeed) await DB.prepare('INSERT INTO tahap VALUES (?,?,?)').bind(...t).run();
-      const ada = await DB.prepare('SELECT COUNT(*) c FROM jamaah').first();
-      if (ada && ada.c > 0) return j({ ok: true, pesan: 'data sudah ada', jumlah: ada.c });
-      const zonaSeed = [
-        ['z_haram', 'Masjidil Haram', 21.42251, 39.82616, 450, '#B4232A'],
-        ['z_mina', 'Mina (Area Tenda)', 21.41333, 39.89389, 1500, '#12855A'],
-        ['z_arafah', 'Padang Arafah', 21.35486, 39.98413, 2200, '#B48A2F'],
-        ['z_muzd', 'Muzdalifah', 21.38763, 39.94142, 1500, '#4338CA'],
-        ['z_hotel', 'Hotel (Markas Regu)', 21.42650, 39.81870, 250, '#0E7490'],
-      ];
-      const jamaahSeed = [
-        ['jm01', 'H. Ahmad Syaifuddin', 'X1189421', '0812-3100-101', 67, 'Regu 1 – Wisata Iman', 'Hotel Al-Safa', 1, null, 'Ketua Regu (pembimbing pendamping)'],
-        ['jm02', 'Hj. Aminah Nurdiyanti', 'X1189422', '0812-3100-102', 63, 'Regu 1 – Wisata Iman', 'Hotel Al-Safa', 0, 'FSC-A172', 'Lansia, tidak bawa smartphone — GELANG BLE'],
-        ['jm03', 'H. Bambang Sutrisno', 'X1189423', '0812-3100-103', 58, 'Regu 2 – Wisata Iman', 'Hotel Al-Safa', 1, null, null],
-        ['jm04', 'Hj. Chodijah Maulana', 'X1189424', '0812-3100-104', 71, 'Regu 2 – Wisata Iman', 'Hotel Al-Safa', 0, 'FSC-A188', 'Lansia, kursi roda — GELANG BLE'],
-        ['jm05', 'H. Daud Rakhman', 'X1189425', '0812-3100-105', 61, 'Regu 3 – Wisata Iman', 'Hotel Al-Safa', 1, null, null],
-        ['jm06', 'Hj. Fatimah Az-Zahra', 'X1189426', '0812-3100-106', 66, 'Regu 3 – Wisata Iman', 'Hotel Al-Safa', 1, null, null],
-        ['jm07', 'H. Ganjar Prakoso', 'X1189427', '0812-3100-107', 59, 'Regu 4 – Wisata Iman', 'Hotel Al-Safa', 1, null, null],
-        ['jm08', 'Hj. Hasanah Budiyarti', 'X1189428', '0812-3100-108', 74, 'Regu 4 – Wisata Iman', 'Hotel Al-Safa', 0, 'FSC-A201', 'Lansia — GELANG BLE'],
-        ['jm09', 'H. Irfan Hakim', 'X1189429', '0812-3100-109', 55, 'Regu 5 – Wisata Iman', 'Hotel Al-Safa', 1, null, null],
-        ['jm10', 'Hj. Jasmin Rahmawati', 'X1189430', '0812-3100-110', 62, 'Regu 5 – Wisata Iman', 'Hotel Al-Safa', 1, null, null],
-      ];
-      for (const z of zonaSeed) await DB.prepare('INSERT INTO zona VALUES (?,?,?,?,?,?)').bind(...z).run();
-      for (const m of jamaahSeed) await DB.prepare('INSERT INTO jamaah VALUES (?,?,?,?,?,?,?,?,?,?,?)').bind(...m, '').run(); /* + kolom foto (kosong) */
-      await BUAT_TABEL_USERS(); /* akun default bila belum ada */
-      // posisi awal: semua di hotel
-      for (const m of jamaahSeed) {
-        const lat = 21.4265 + (Math.random() - 0.5) * 0.002, lng = 39.8187 + (Math.random() - 0.5) * 0.002;
-        await catatPosisiKejadian(DB, m[0], lat, lng, 'checkin', 15);
+      const hashLama = String(u.sandi || ''); // legacy plaintext
+      const verif = u.sandi_hash
+        ? (await sha256Hex(u.salt + ':' + sandi)) === u.sandi_hash
+        : hashLama === sandi;
+      if (!verif) return j({ ok: false, error: 'nama pengguna / kata sandi salah' }, 401);
+      // jika akun lama (tanpa hash): migrasikan ke hash
+      if (!u.sandi_hash) {
+        const s = await buatSandi(sandi);
+        await DB.prepare('UPDATE users SET sandi_hash=?, salt=?, sandi=? WHERE id=?').bind(s.hash, s.salt, sandi, u.id).run();
       }
-      return j({ ok: true, zona: zonaSeed.length, jamaah: jamaahSeed.length });
+      const token = tokenAcak();
+      const expires = new Date(Date.now() + 7 * 86400000).toISOString();
+      await DB.prepare('DELETE FROM token WHERE user_id=?').bind(u.id).run();
+      await DB.prepare('INSERT INTO token (token, user_id, waktu, expires) VALUES (?,?,?,?)').bind(token, u.id, nowISO(), expires).run();
+      return j({ ok: true, token, peran: u.peran, regu: u.regu || '', nama: u.nama || u.username, user: u.username, sandi_default: /^(123|123456)$/.test(sandi) });
+    }
+    if (path === '/api/logout' && method === 'POST') {
+      const h = request.headers.get('authorization') || '';
+      const token = h.replace(/^Bearer\s+/i, '').trim();
+      if (token) await DB.prepare('DELETE FROM token WHERE token=?').bind(token).run();
+      return j({ ok: true });
     }
 
-    /* ---------- STATE (dashboard polling) ---------- */
-    if (path === '/api/state') {
-      const ms = await semuaJamaah(DB), zs = await zona(DB);
+    /* ---------- autentikasi (opsional; ditegakkan per-rute di bawah) ---------- */
+    const USER = await auth(request, DB);
+    const perluAuth = () => USER ? USER : null;
+    const tolak = () => j({ ok: false, error: 'tidak terautentikasi' }, 401);
+    /* ---------- kartu publik: baca 1 jamaah (tanpa login) ---------- */
+    if (path.startsWith('/api/jamaah/') && method === 'GET') {
+      const id = decodeURIComponent(path.split('/')[3]);
+      const m = await DB.prepare('SELECT * FROM jamaah WHERE id=?').bind(id).first();
+      if (!m) return j({ ok: false, error: 'jamaah tidak ditemukan' }, 404);
+      const p = await DB.prepare('SELECT * FROM posisi WHERE jamaah_id=? ORDER BY id DESC LIMIT 1').bind(id).first();
+      const zonas = p ? await zona(DB, p.mode, p.sesi_id) : [];
+      const zt = p ? zonaTerdekat(zonas, p.lat, p.lng) : null;
+      return j({ ok: true, jamaah: { id: m.id, nama: m.nama, paspor: m.paspor, hp: m.hp, umur: m.umur, regu: m.regu, hotel: m.hotel, punya_hp: !!m.punya_hp, beacon_id: m.beacon_id, catatan: m.catatan, foto: m.foto, zona: zt ? zt.zona : null } });
+    }
+
+    /* ---------- /api/me ---------- */
+    if (path === '/api/me') {
+      if (!USER) return tolak();
+      return j({ ok: true, peran: USER.peran, regu: USER.regu || '', nama: USER.nama || USER.username, user: USER.username });
+    }
+
+    /* ---------- STATE (dashboard — sesuai mode & sesi) ---------- */
+    if (path === '/api/state' && method === 'GET') {
+      if (!USER) return tolak();
+      const mode = modeDari(request);
+      const sesiId = await sesiIdDari(DB, request, mode);
+      const all = await semuaJamaah(DB, mode, sesiId);
+      const ms = scopeJamaah(all, USER);
+      const ids = new Set(ms.map(m => m.id));
+      const zs = await zona(DB, mode, sesiId);
       const posisi = {};
-      (await DB.prepare('SELECT p.* FROM posisi p JOIN (SELECT jamaah_id, MAX(id) mid FROM posisi GROUP BY jamaah_id) t ON p.id=t.mid').all()).results
-        .forEach(p => { posisi[p.jamaah_id] = p; });
-      const kej = (await DB.prepare('SELECT k.*, j.nama FROM kejadian k LEFT JOIN jamaah j ON j.id=k.jamaah_id ORDER BY k.id DESC LIMIT 40').all()).results || [];
+      if (sesiId) {
+        (await DB.prepare(`SELECT p.* FROM posisi p JOIN (SELECT jamaah_id, MAX(id) mid FROM posisi WHERE sesi_id=? AND mode=? GROUP BY jamaah_id) t ON p.id=t.mid`).bind(sesiId, mode).all()).results
+          .forEach(p => { if (ids.has(p.jamaah_id)) posisi[p.jamaah_id] = p; });
+      }
+      const kejRaw = sesiId ? (await DB.prepare('SELECT k.*, j.nama FROM kejadian k LEFT JOIN jamaah j ON j.id=k.jamaah_id WHERE k.sesi_id=? AND k.mode=? ORDER BY k.id DESC LIMIT 40').bind(sesiId, mode).all()).results || [] : [];
+      const kej = scopeKejadian(kejRaw, USER, ids);
       const state = ms.map(m => {
         const p = posisi[m.id] || null;
         const zt = p ? zonaTerdekat(zs, p.lat, p.lng) : null;
         let zonaLabel = zt ? zt.zona : (p ? 'di luar zona' : 'belum ada data');
-        if (p && !zt) { /* toleransi GPS: bila hanya sedikit di luar, sebut zona terdekat */
+        if (p && !zt) {
           let best = null;
           zs.forEach(z => { const d = Math.round(jarakM(p.lat, p.lng, z.lat, z.lng) - z.radius); if (d <= 200 && (!best || d < best.d)) best = { nama: z.nama, d }; });
-          if (best) zonaLabel = '\u2248 ' + best.nama + ' (+' + best.d + ' m)';
+          if (best) zonaLabel = '≈ ' + best.nama + ' (+' + best.d + ' m)';
         }
         return {
           ...m, punya_hp: !!m.punya_hp,
@@ -166,10 +361,9 @@ export default {
           zona: zonaLabel, tahap: m.tahap || 1,
         };
       });
-      /* matriks jarak antar titik kunci (km) */
       const zonaJarak = [];
-      for (let i = 0; i < zs.length; i++) for (let j = i + 1; j < zs.length; j++)
-        zonaJarak.push({ a: zs[i].nama, b: zs[j].nama, km: +(jarakM(zs[i].lat, zs[i].lng, zs[j].lat, zs[j].lng) / 1000).toFixed(2) });
+      for (let i = 0; i < zs.length; i++) for (let qi = i + 1; qi < zs.length; qi++)
+        zonaJarak.push({ a: zs[i].nama, b: zs[qi].nama, km: +(jarakM(zs[i].lat, zs[i].lng, zs[qi].lat, zs[qi].lng) / 1000).toFixed(2) });
       const stat = {
         total: ms.length,
         diZonaBenar: state.filter(s => s.posisi && s.zona !== 'di luar zona').length,
@@ -178,60 +372,154 @@ export default {
       };
       const tahapan = (await DB.prepare('SELECT * FROM tahap ORDER BY urutan').all()).results || [];
       const latihanTot = {};
-      (await DB.prepare('SELECT jamaah_id, SUM(jarak_m) tot, COUNT(*) sesi FROM latihan GROUP BY jamaah_id').all()).results
+      (await DB.prepare('SELECT jamaah_id, SUM(jarak_m) tot, COUNT(*) sesi FROM latihan WHERE sesi_id=? GROUP BY jamaah_id').bind(sesiId).all()).results
         .forEach(r => { latihanTot[r.jamaah_id] = { meter: Math.round(r.tot || 0), sesi: r.sesi }; });
-      return j({ jamaah: state, zona: zs, kejadian: kej, stat, zonaJarak, tahapan, latihanTot });
+      return j({ ok: true, mode, sesiId, jamaah: state, zona: zs, kejadian: kej, stat, zonaJarak, tahapan, latihanTot, anda: { peran: USER.peran, regu: USER.regu || '', nama: USER.nama || USER.username } });
     }
 
-    /* ---------- FASE 2: ping lokasi dari aplikasi jamaah ---------- */
-    if (path === '/api/ping' && request.method === 'POST') {
-      const b = await request.json();
-      if (!b || !b.jamaahId || !Number.isFinite(b.lat) || !Number.isFinite(b.lng)) return j({ ok: false, error: 'data tidak lengkap' }, 400);
-      const r = await catatPosisiKejadian(DB, b.jamaahId, b.lat, b.lng, 'ping', b.akurasi || 20);
+    /* ---------- Sesi latihan (list + buat) ---------- */
+    if (path === '/api/sesi' && method === 'GET') {
+      if (!USER) return tolak();
+      if (USER.peran !== 'admin' && USER.peran !== 'ketrom') {
+        if (USER.peran === 'ketua-regu') {
+          const { results } = await DB.prepare('SELECT * FROM sesi WHERE mode=? AND (regu=? OR regu=?) ORDER BY waktu DESC').bind('latihan', USER.regu || '', 'Semua').all();
+          return j({ ok: true, sesi: results || [] });
+        }
+        return j({ ok: true, sesi: [] });
+      }
+      const { results } = await DB.prepare('SELECT * FROM sesi ORDER BY waktu DESC').all();
+      return j({ ok: true, sesi: results || [] });
+    }
+    if (path === '/api/sesi' && method === 'POST') {
+      if (!USER) return tolak();
+      const b = await request.json().catch(() => ({}));
+      const nama = String((b && b.nama) || 'Sesi Latihan').slice(0, 80);
+      const regu = String((b && b.regu) || '').slice(0, 60);
+      const id = 's' + Date.now().toString(36);
+      await DB.prepare('INSERT INTO sesi (id, nama, mode, regu, waktu) VALUES (?,?,?,?,?)')
+        .bind(id, nama, 'latihan', regu, nowISO()).run();
+      return j({ ok: true, id, nama, regu });
+    }
+
+    /* ---------- Mode Simulasi: letakkan zona di sekitar titik (proporsi jarak asli) ---------- */
+    if (path === '/api/zone/init' && method === 'POST') {
+      if (!USER) return tolak();
+      const b = await request.json().catch(() => ({}));
+      if (!Number.isFinite(b.lat) || !Number.isFinite(b.lng)) return j({ ok: false, error: 'butuh koordinat' }, 400);
+      const sesiId = b.sesiId || (await sesiIdDari(DB, request, 'latihan')) || ('s' + Date.now().toString(36));
+      // pastikan sesi ada
+      const sAda = await DB.prepare('SELECT id FROM sesi WHERE id=?').bind(sesiId).first();
+      if (!sAda) {
+        await DB.prepare('INSERT INTO sesi (id, nama, mode, regu, waktu) VALUES (?,?,?,?,?)')
+          .bind(sesiId, 'Sesi Latihan', 'latihan', b.regu || '', nowISO()).run();
+      }
+      // hapus zona latihan utk sesi ini, lalu buat ulang proporsional
+      await DB.prepare('DELETE FROM zona WHERE sesi_id=? AND mode=?').bind(sesiId, 'latihan').run();
+      const lat = b.lat, lng = b.lng;
+      /* Letakkan titik kunci proporsional dengan jarak asli, berpusat di posisi peserta.
+         Arah: hotel di pusat; haram sedikit utara; lalu mina/arafah/muzd meluas ke timur-tenggara,
+         dengan perbandingan jarak nyata (hotel->haram 2,5 km; hotel->mina ~7 km; dst). */
+      const zonaLatihan = [
+        ['z_hotel', 'Markas / Hotel', lat, lng, 60, '#0E7490'],
+        ['z_haram', 'Masjid (hotel + 2,5 km)', lat + mToLat(2500), lng, 80, '#B4232A'],
+        ['z_mina', 'Mina (hotel + 7 km)', lat + mToLat(7000), lng, 120, '#12855A'],
+        ['z_arafah', 'Arafah (hotel + 9 km)', lat + mToLat(9000), lng + mToLng(2000, lat), 160, '#B48A2F'],
+        ['z_muzd', 'Muzdalifah (hotel + 8 km)', lat + mToLat(8000), lng + mToLng(1500, lat), 130, '#4338CA'],
+      ];
+      for (const z of zonaLatihan) await DB.prepare('INSERT INTO zona (id, sesi_id, mode, nama, lat, lng, radius, warna) VALUES (?,?,?,?,?,?,?,?)')
+        .bind(z[0], sesiId, 'latihan', z[1], z[2], z[3], z[4], z[5]).run();
+      return j({ ok: true, mode: 'latihan', sesiId, pusat: { lat, lng } });
+    }
+
+    /* ---------- Mode Kenyataan: kembalikan zona ke koordinat asli Makkah ---------- */
+    if (path === '/api/zone/makkah' && method === 'POST') {
+      if (!USER) return tolak();
+      const sesiId = 'live';
+      await DB.prepare('DELETE FROM zona WHERE sesi_id=? AND mode=?').bind(sesiId, 'nyata').run();
+      for (const z of ZONA_MAKKAH) await DB.prepare('INSERT INTO zona (id, sesi_id, mode, nama, lat, lng, radius, warna) VALUES (?,?,?,?,?,?,?,?)')
+        .bind(z[0], sesiId, 'nyata', z[1], z[2], z[3], z[4], z[5]).run();
+      await DB.prepare('INSERT INTO kejadian (sesi_id, mode, jamaah_id, tipe, zona, keterangan, waktu) VALUES (?,?,?,?,?,?,?)')
+        .bind(sesiId, 'nyata', null, 'checkin', null, 'Zona direset ke koordinat asli Makkah', nowISO()).run();
+      return j({ ok: true, mode: 'nyata', sesiId });
+    }
+
+    /* ---------- Kalibrasi titik kunci (pindahkan zona ke koordinat nyata) ---------- */
+    if (path === '/api/zone/set' && method === 'POST') {
+      if (!USER) return tolak();
+      const b = await request.json().catch(() => ({}));
+      const mode = b.mode || modeDari(request);
+      const sesiId = b.sesiId || (await sesiIdDari(DB, request, mode));
+      if (!b.id || !Number.isFinite(b.lat) || !Number.isFinite(b.lng)) return j({ ok: false, error: 'data tidak lengkap' }, 400);
+      const z = await DB.prepare('SELECT * FROM zona WHERE id=? AND sesi_id=? AND mode=?').bind(b.id, sesiId, mode).first();
+      if (!z) return j({ ok: false, error: 'zona tidak ditemukan' }, 404);
+      const nama = (b.nama && String(b.nama).trim()) || z.nama;
+      const radius = Number.isFinite(Number(b.radius)) && Number(b.radius) > 20 ? Math.round(Number(b.radius)) : z.radius;
+      await DB.prepare('UPDATE zona SET nama=?, lat=?, lng=?, radius=? WHERE id=?').bind(nama, b.lat, b.lng, radius, b.id).run();
+      await DB.prepare('INSERT INTO kejadian (sesi_id, mode, jamaah_id, tipe, zona, keterangan, waktu) VALUES (?,?,?,?,?,?,?)')
+        .bind(sesiId, mode, null, 'checkin', nama, `Titik kunci '${nama}' dikalibrasi ke posisi aktual`, nowISO()).run();
+      return j({ ok: true, zona: nama });
+    }
+
+    /* ---------- PING / BLE / CHECKIN / SOS ---------- */
+    if (path === '/api/ping' && method === 'POST') {
+      const b = await request.json().catch(() => ({}));
+      if (!b.jamaahId || !Number.isFinite(b.lat) || !Number.isFinite(b.lng)) return j({ ok: false, error: 'data tidak lengkap' }, 400);
+      const mode = b.mode || 'nyata';
+      const sesiId = b.sesiId || (await sesiIdDari(DB, request, mode));
+      const id = b.jamaahId;
+      const jm = await DB.prepare('SELECT * FROM jamaah WHERE id=?').bind(id).first();
+      if (!jm) return j({ ok: false, error: 'jamaah tidak ditemukan' }, 404);
+      if (USER && USER.peran === 'ketua-regu' && String(jm.regu || '').trim() !== String(USER.regu || '').trim()) return j({ ok: false, error: 'di luar regu Anda' }, 403);
+      const r = await catatPosisiKejadian(DB, mode, sesiId, id, b.lat, b.lng, 'ping', b.akurasi || 20);
       return j({ ok: true, ...r });
     }
-
-    /* ---------- FASE 3: gelang BLE terlihat radar HP ---------- */
-    if (path === '/api/ble' && request.method === 'POST') {
-      const b = await request.json();
-      if (!b || !b.beaconId) return j({ ok: false }, 400);
-      const m = await DB.prepare('SELECT id FROM jamaah WHERE beacon_id=?').bind(b.beaconId).first();
+    if (path === '/api/ble' && method === 'POST') {
+      const b = await request.json().catch(() => ({}));
+      if (!b.beaconId) return j({ ok: false }, 400);
+      const mode = b.mode || 'nyata';
+      const sesiId = b.sesiId || (await sesiIdDari(DB, request, mode));
+      const m = await DB.prepare('SELECT * FROM jamaah WHERE beacon_id=?').bind(b.beaconId).first();
       if (!m) return j({ ok: false, error: 'beacon tidak terdaftar' }, 404);
-      const r = await catatPosisiKejadian(DB, m.id, b.lat, b.lng, 'ble', 60);
+      const r = await catatPosisiKejadian(DB, mode, sesiId, m.id, b.lat, b.lng, 'ble', 60);
       return j({ ok: true, jamaahId: m.id, ...r });
     }
-
-    /* ---------- FASE 1: check-in & SOS ---------- */
-    if (path === '/api/checkin' && request.method === 'POST') {
-      const b = await request.json();
-      if (!b || !b.jamaahId) return j({ ok: false }, 400);
+    if (path === '/api/checkin' && method === 'POST') {
+      const b = await request.json().catch(() => ({}));
+      if (!b.jamaahId) return j({ ok: false }, 400);
+      const mode = b.mode || 'nyata';
+      const sesiId = b.sesiId || (await sesiIdDari(DB, request, mode));
       const lat = Number.isFinite(b.lat) ? b.lat : 21.4265, lng = Number.isFinite(b.lng) ? b.lng : 39.8187;
-      const r = await catatPosisiKejadian(DB, b.jamaahId, lat, lng, 'checkin', b.akurasi || 25);
+      const r = await catatPosisiKejadian(DB, mode, sesiId, b.jamaahId, lat, lng, 'checkin', b.akurasi || 25);
       return j({ ok: true, metode: b.metode || 'manual', ...r });
     }
-    if (path === '/api/sos' && request.method === 'POST') {
-      const b = await request.json();
-      if (!b || !b.jamaahId) return j({ ok: false }, 400);
+    if (path === '/api/sos' && method === 'POST') {
+      const b = await request.json().catch(() => ({}));
+      if (!b.jamaahId) return j({ ok: false }, 400);
+      const mode = b.mode || 'nyata';
+      const sesiId = b.sesiId || (await sesiIdDari(DB, request, mode));
       const lat = Number.isFinite(b.lat) ? b.lat : 21.4265, lng = Number.isFinite(b.lng) ? b.lng : 39.8187;
-      const r = await catatPosisiKejadian(DB, b.jamaahId, lat, lng, 'sos', 15);
+      const r = await catatPosisiKejadian(DB, mode, sesiId, b.jamaahId, lat, lng, 'sos', 15);
       return j({ ok: true, ...r });
     }
 
-    /* ---------- ADMIN JAMAAH: tambah/ubah/hapus/impor (Fase 1) ---------- */
-    if (path === '/api/jamaah' && request.method === 'POST') {
-      const b = await request.json();
+    /* ---------- JAMAAH (tambah/ubah/hapus/impor) ---------- */
+    if (path === '/api/jamaah' && method === 'POST') {
+      if (!USER) return tolak();
+      const b = await request.json().catch(() => ({}));
       if (!b || !b.nama || !String(b.nama).trim()) return j({ ok: false, error: 'nama wajib diisi' }, 400);
       const id = b.id || ('jm' + Date.now().toString(36));
-      await DB.prepare('INSERT INTO jamaah VALUES (?,?,?,?,?,?,?,?,?,?,?)')
+      await DB.prepare('INSERT INTO jamaah (id, nama, paspor, hp, umur, regu, hotel, punya_hp, beacon_id, catatan, foto) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
         .bind(id, String(b.nama).trim(), b.paspor || '', b.hp || '', Number(b.umur) || null,
               b.regu || 'Regu 1 – Wisata Iman', b.hotel || '', b.punya_hp ? 1 : 0, b.beacon_id || '', b.catatan || '', b.foto || '').run();
-      const h = await DB.prepare("SELECT * FROM zona WHERE nama LIKE 'Hotel%'").first();
-      if (h) await catatPosisiKejadian(DB, id, h.lat + (Math.random() - .5) * 0.002, h.lng + (Math.random() - .5) * 0.002, 'checkin', 25);
+      const mode = b.mode || 'nyata', sesiId = b.sesiId || 'live';
+      const h = await DB.prepare('SELECT * FROM zona WHERE sesi_id=? AND mode=? AND nama LIKE ?').bind(sesiId, mode, 'Hotel%').first();
+      if (h) await catatPosisiKejadian(DB, mode, sesiId, id, h.lat + (Math.random() - .5) * 0.002, h.lng + (Math.random() - .5) * 0.002, 'checkin', 25);
       return j({ ok: true, id });
     }
-    if (path.startsWith('/api/jamaah/') && request.method === 'PUT') {
+    if (path.startsWith('/api/jamaah/') && method === 'PUT') {
+      if (!USER) return tolak();
       const id = decodeURIComponent(path.split('/')[3]);
-      const b = await request.json();
+      const b = await request.json().catch(() => ({}));
       const ada = await DB.prepare('SELECT id, foto FROM jamaah WHERE id=?').bind(id).first();
       if (!ada) return j({ ok: false, error: 'jamaah tidak ditemukan' }, 404);
       await DB.prepare('UPDATE jamaah SET nama=?, paspor=?, hp=?, umur=?, regu=?, hotel=?, punya_hp=?, beacon_id=?, catatan=?, foto=? WHERE id=?')
@@ -239,7 +527,8 @@ export default {
               b.regu || '', b.hotel || '', b.punya_hp ? 1 : 0, b.beacon_id || '', b.catatan || '', b.foto === undefined ? (ada.foto || '') : b.foto, id).run();
       return j({ ok: true });
     }
-    if (path.startsWith('/api/jamaah/') && request.method === 'DELETE') {
+    if (path.startsWith('/api/jamaah/') && method === 'DELETE') {
+      if (!USER) return tolak();
       const id = decodeURIComponent(path.split('/')[3]);
       await DB.batch([
         DB.prepare('DELETE FROM jamaah WHERE id=?').bind(id),
@@ -248,11 +537,13 @@ export default {
       ]);
       return j({ ok: true });
     }
-    if (path === '/api/jamaah/import' && request.method === 'POST') {
-      const b = await request.json();
+    if (path === '/api/jamaah/import' && method === 'POST') {
+      if (!USER) return tolak();
+      const b = await request.json().catch(() => ({}));
       const baris = (b && b.rows) || [];
       if (!baris.length) return j({ ok: false, error: 'tidak ada baris' }, 400);
-      const h = await DB.prepare("SELECT * FROM zona WHERE nama LIKE 'Hotel%'").first();
+      const mode = b.mode || 'nyata', sesiId = b.sesiId || 'live';
+      const h = await DB.prepare('SELECT * FROM zona WHERE sesi_id=? AND mode=? AND nama LIKE ?').bind(sesiId, mode, 'Hotel%').first();
       let sukses = 0, gagal = [];
       for (let i = 0; i < baris.length; i++) {
         const r = baris[i] || [];
@@ -260,128 +551,91 @@ export default {
         if (!nama) { gagal.push('baris ' + (i + 1) + ': nama kosong'); continue; }
         const id = 'jm' + Date.now().toString(36) + i;
         const punyaHP = /^(ya|hp|1|true)$/i.test(String(r[4] == null ? 'ya' : r[4]));
-        await DB.prepare('INSERT INTO jamaah VALUES (?,?,?,?,?,?,?,?,?,?,?)')
+        await DB.prepare('INSERT INTO jamaah (id, nama, paspor, hp, umur, regu, hotel, punya_hp, beacon_id, catatan) VALUES (?,?,?,?,?,?,?,?,?,?)')
           .bind(id, nama, String(r[1] || '').trim(), String(r[2] || '').trim(), Number(r[3]) || null,
-                b.regu || 'Regu 1 – Wisata Iman', b.hotel || '', punyaHP ? 1 : 0, String(r[5] || '').trim(), String(r[6] || '').trim(), String(r[7] || '').trim()).run();
-        if (h) await catatPosisiKejadian(DB, id, h.lat + (Math.random() - .5) * 0.002, h.lng + (Math.random() - .5) * 0.002, 'checkin', 25);
+                b.regu || 'Regu 1 – Wisata Iman', b.hotel || '', punyaHP ? 1 : 0, String(r[5] || '').trim(), String(r[6] || '').trim()).run();
+        if (h) await catatPosisiKejadian(DB, mode, sesiId, id, h.lat + (Math.random() - .5) * 0.002, h.lng + (Math.random() - .5) * 0.002, 'checkin', 25);
         sukses++;
       }
       return j({ ok: true, sukses, gagal });
     }
 
-    /* ---------- MODE LATIHAN: pusatkan zona di lokasi nyata (uji HP) / kembali ke Makkah ---------- */
-    const ZONA_MAKKAH = [
-      ['z_haram', 'Masjidil Haram', 21.42251, 39.82616, 450, '#B4232A'],
-      ['z_mina', 'Mina (Area Tenda)', 21.41333, 39.89389, 1500, '#12855A'],
-      ['z_arafah', 'Padang Arafah', 21.35486, 39.98413, 2200, '#B48A2F'],
-      ['z_muzd', 'Muzdalifah', 21.38763, 39.94142, 1500, '#4338CA'],
-      ['z_hotel', 'Hotel (Markas Regu)', 21.42650, 39.81870, 250, '#0E7490'],
-    ];
-    if (path === '/api/zone/mode' && request.method === 'POST') {
-      const b = await request.json();
-      if ((b && b.mode === 'latihan' || b && b.mode === 'nyata') && Number.isFinite(b.lat) && Number.isFinite(b.lng)) {
-        const lat = b.lat, lng = b.lng;
-        const dLat = m => m / 111320, dLng = m => m / (111320 * Math.cos(lat * Math.PI / 180));
-        /* MODE GPS NYATA (utama): zona ritual diletakkan di sekitar posisi pengguna */
-        const zonaNyata = [
-          ['z_hotel', 'Markas / Hotel', lat, lng, 220, '#0E7490'],
-          ['z_haram', 'Masjid (250 m utara)', lat + dLat(250), lng, 220, '#B4232A'],
-          ['z_mina', 'Mina (700 m timur)', lat, lng + dLng(700), 250, '#12855A'],
-          ['z_arafah', 'Arafah (1,2 km selatan)', lat - dLat(1200), lng, 300, '#B48A2F'],
-          ['z_muzd', 'Muzdalifah (800 m barat)', lat, lng - dLng(800), 200, '#4338CA'],
-        ];
-        await DB.prepare('DELETE FROM zona').run();
-        for (const z of zonaNyata) await DB.prepare('INSERT INTO zona VALUES (?,?,?,?,?,?)').bind(...z).run();
-        const ms = await semuaJamaah(DB);
-        for (const m of ms) await catatPosisiKejadian(DB, m.id, lat + (Math.random() - .5) * 0.001, lng + (Math.random() - .5) * 0.001, 'checkin', 20);
-        await DB.prepare('INSERT INTO kejadian (jamaah_id,tipe,zona,keterangan,waktu) VALUES (?,?,?,?,?)')
-          .bind(null, 'checkin', null, 'MODE GPS NYATA aktif - zona ritual berpusat di posisi Anda', nowISO()).run();
-        return j({ ok: true, mode: 'nyata', pusat: { lat, lng } });
-      }
-      if (b && b.mode === 'makkah') {
-        await DB.prepare('DELETE FROM zona').run();
-        for (const z of ZONA_MAKKAH) await DB.prepare('INSERT INTO zona VALUES (?,?,?,?,?,?)').bind(...z).run();
-        const ms = await semuaJamaah(DB);
-        const hotel = ZONA_MAKKAH[4];
-        for (const m of ms) await catatPosisiKejadian(DB, m.id, hotel[2] + (Math.random() - .5) * 0.002, hotel[3] + (Math.random() - .5) * 0.002, 'checkin', 25);
-        await DB.prepare('INSERT INTO kejadian (jamaah_id,tipe,zona,keterangan,waktu) VALUES (?,?,?,?,?)')
-          .bind(null, 'checkin', null, 'MODE SIMULASI MAKKAH aktif', nowISO()).run();
-        return j({ ok: true, mode: 'makkah' });
-      }
-      return j({ ok: false, error: 'mode tidak dikenal' }, 400);
-    }
-
-    /* ---------- LATIHAN JALAN MANDIRI ---------- */
-    if (path === '/api/latihan' && request.method === 'POST') {
-      const b = await request.json();
-      await DB.prepare('CREATE TABLE IF NOT EXISTS latihan (id INTEGER PRIMARY KEY AUTOINCREMENT, jamaah_id TEXT NOT NULL, target_m INTEGER, jarak_m REAL, durasi_s INTEGER, selesai INTEGER DEFAULT 0, waktu TEXT NOT NULL)').run();
-      try { await DB.prepare('ALTER TABLE latihan ADD COLUMN nama TEXT').run(); } catch (e) {}
+    /* ---------- LATIHAN (odometer, wajah Simulasi) ---------- */
+    if (path === '/api/latihan' && method === 'POST') {
+      /* publik: latihan mandiri di-bagikan pra-berangkat (nama + jarak, tanpa login) */
+      const b = await request.json().catch(() => ({}));
+      const sesiId = b.sesiId || (await sesiIdDari(DB, request, 'latihan')) || '';
       const jid = (b && b.jamaahId) || '';
       const nm = ((b && b.nama) || '').slice(0, 60);
       if (!jid && !nm) return j({ ok: false, error: 'jamaahId atau nama wajib' }, 400);
-      await DB.prepare('INSERT INTO latihan (jamaah_id, nama, target_m, jarak_m, durasi_s, selesai, waktu) VALUES (?,?,?,?,?,?,?)')
-        .bind(jid, nm, Math.round(b.targetM || 0), Math.round(b.jarakM || 0), Math.round(b.durasiS || 0), b.selesai ? 1 : 0, nowISO()).run();
-      const tot = await DB.prepare('SELECT SUM(jarak_m) tot, COUNT(*) sesi FROM latihan WHERE jamaah_id=?').bind(jid).first();
-      const totNama = await DB.prepare('SELECT SUM(jarak_m) tot, COUNT(*) sesi FROM latihan WHERE nama=?').bind(nm).first();
+      await DB.prepare('INSERT INTO latihan (sesi_id, mode, jamaah_id, nama, target_m, jarak_m, durasi_s, selesai, waktu) VALUES (?,?,?,?,?,?,?,?,?)')
+        .bind(sesiId, 'latihan', jid, nm, Math.round(b.targetM || 0), Math.round(b.jarakM || 0), Math.round(b.durasiS || 0), b.selesai ? 1 : 0, nowISO()).run();
+      const tot = await DB.prepare('SELECT SUM(jarak_m) tot, COUNT(*) sesi FROM latihan WHERE jamaah_id=? AND sesi_id=?').bind(jid, sesiId).first();
+      const totNama = await DB.prepare('SELECT SUM(jarak_m) tot, COUNT(*) sesi FROM latihan WHERE nama=? AND sesi_id=?').bind(nm, sesiId).first();
       const sumber = jid ? tot : totNama;
       return j({ ok: true, totalMeter: Math.round((sumber && sumber.tot) || 0), sesi: (sumber && sumber.sesi) || 0 });
     }
-    if (path === '/api/latihan' && request.method === 'GET') {
-      const { results } = await DB.prepare('SELECT l.*, COALESCE(l.nama, j.nama) AS nama FROM latihan l LEFT JOIN jamaah j ON j.id=l.jamaah_id ORDER BY l.id DESC LIMIT 100').all();
+    if (path === '/api/latihan' && method === 'GET') {
+      const sesiId = (await sesiIdDari(DB, request, 'latihan')) || '';
+      const { results } = sesiId
+        ? await DB.prepare('SELECT l.*, COALESCE(l.nama, j.nama) AS nama FROM latihan l LEFT JOIN jamaah j ON j.id=l.jamaah_id WHERE l.sesi_id=? ORDER BY l.id DESC LIMIT 100').bind(sesiId).all()
+        : { results: [] };
       return j({ latihan: results || [] });
     }
 
-    /* ---------- KALIBRASI TITIK KUNCI: pindahkan zona ke koordinat nyata ---------- */
-    if (path === '/api/zone/set' && request.method === 'POST') {
-      const b = await request.json();
-      if (!b || !b.id || !Number.isFinite(b.lat) || !Number.isFinite(b.lng)) return j({ ok: false, error: 'data tidak lengkap' }, 400);
-      const z = await DB.prepare('SELECT * FROM zona WHERE id=?').bind(b.id).first();
-      if (!z) return j({ ok: false, error: 'zona tidak ditemukan' }, 404);
-      const nama = (b.nama && String(b.nama).trim()) || z.nama;
-      const radius = Number.isFinite(Number(b.radius)) && Number(b.radius) > 20 ? Math.round(Number(b.radius)) : z.radius;
-      await DB.prepare('UPDATE zona SET nama=?, lat=?, lng=?, radius=? WHERE id=?').bind(nama, b.lat, b.lng, radius, b.id).run();
-      await DB.prepare('INSERT INTO kejadian (jamaah_id,tipe,zona,keterangan,waktu) VALUES (?,?,?,?,?)')
-        .bind(null, 'checkin', nama, "Titik kunci '" + nama + "' dikalibrasi ke posisi aktual", nowISO()).run();
-      return j({ ok: true, zona: nama });
-    }
-
-    /* ---------- MANAJEMEN PENGGUNA (dipakai halaman Admin) ---------- */
-    if (path === '/api/users' && request.method === 'GET') {
-      await BUAT_TABEL_USERS(); /* sekaligus akun default bila kosong */
-      const { results } = await DB.prepare('SELECT id, username, nama, peran, regu, aktif FROM users ORDER BY peran, username').all();
+    /* ---------- USERS (admin only) ---------- */
+    if (path === '/api/users' && method === 'GET') {
+      if (!USER) return tolak();
+      if (USER.peran !== 'admin') return j({ ok: false, error: 'khusus admin' }, 403);
+      const { results } = await DB.prepare('SELECT id, username, nama, peran, regu, aktif, (sandi_hash IS NOT NULL) AS has_hash FROM users ORDER BY peran, username').all();
       return j({ users: results || [] });
     }
-    if (path === '/api/users' && request.method === 'POST') {
-      const b = await request.json();
-      if (!b || !b.username || !b.sandi || !b.peran) return j({ ok: false, error: 'username, sandi, dan peran wajib' }, 400);
+    if (path === '/api/users' && method === 'POST') {
+      if (!USER) return tolak();
+      if (USER.peran !== 'admin') return j({ ok: false, error: 'khusus admin' }, 403);
+      const b = await request.json().catch(() => ({}));
+      if (!b.username || !b.sandi || !b.peran) return j({ ok: false, error: 'username, sandi, dan peran wajib' }, 400);
       const ada = await DB.prepare('SELECT id FROM users WHERE username=?').bind(String(b.username).trim()).first();
       if (ada) return j({ ok: false, error: 'username sudah dipakai' }, 400);
       const id = 'u' + Date.now().toString(36);
-      await DB.prepare('INSERT INTO users VALUES (?,?,?,?,?,?,1)').bind(id, String(b.username).trim(), String(b.sandi), b.nama || '', b.peran, (b.peran === 'ketua-regu') ? (b.regu || '') : '').run();
+      const s = await buatSandi(String(b.sandi));
+      await DB.prepare('INSERT INTO users (id, username, sandi_hash, salt, nama, peran, regu, aktif) VALUES (?,?,?,?,?,?,?,1)')
+        .bind(id, String(b.username).trim(), s.hash, s.salt, b.nama || '', b.peran, (b.peran === 'ketua-regu') ? (b.regu || '') : '').run();
       return j({ ok: true, id });
     }
-    if (path.startsWith('/api/users/') && request.method === 'PUT') {
+    if (path.startsWith('/api/users/') && method === 'PUT') {
+      if (!USER) return tolak();
+      if (USER.peran !== 'admin') return j({ ok: false, error: 'khusus admin' }, 403);
       const id = decodeURIComponent(path.split('/')[3]);
-      const b = await request.json();
+      const b = await request.json().catch(() => ({}));
       const u = await DB.prepare('SELECT * FROM users WHERE id=?').bind(id).first();
       if (!u) return j({ ok: false, error: 'pengguna tidak ditemukan' }, 404);
-      await DB.prepare('UPDATE users SET username=?, sandi=?, nama=?, peran=?, regu=?, aktif=? WHERE id=?')
-        .bind(String(b.username || u.username).trim(), b.sandi || u.sandi, b.nama !== undefined ? b.nama : u.nama,
+      const sandi = b.sandi ? String(b.sandi) : '';
+      if (sandi) { const s = await buatSandi(sandi); await DB.prepare('UPDATE users SET sandi_hash=?, salt=? WHERE id=?').bind(s.hash, s.salt, id).run(); }
+      await DB.prepare('UPDATE users SET username=?, nama=?, peran=?, regu=?, aktif=? WHERE id=?')
+        .bind(String(b.username || u.username).trim(), b.nama !== undefined ? b.nama : u.nama,
               b.peran || u.peran, (b.peran || u.peran) === 'ketua-regu' ? (b.regu !== undefined ? b.regu : u.regu) : '',
               b.aktif === undefined ? u.aktif : (b.aktif ? 1 : 0), id).run();
       return j({ ok: true });
     }
-    if (path.startsWith('/api/users/') && request.method === 'DELETE') {
+    if (path.startsWith('/api/users/') && method === 'DELETE') {
+      if (!USER) return tolak();
+      if (USER.peran !== 'admin') return j({ ok: false, error: 'khusus admin' }, 403);
       const id = decodeURIComponent(path.split('/')[3]);
       if (id === 'u_admin') return j({ ok: false, error: 'akun admin utama tidak dapat dihapus' }, 400);
-      await DB.prepare('DELETE FROM users WHERE id=?').bind(id).run();
+      await DB.batch([DB.prepare('DELETE FROM users WHERE id=?').bind(id), DB.prepare('DELETE FROM token WHERE user_id=?').bind(id)]);
       return j({ ok: true });
     }
 
-    /* ---------- reset (demo) ---------- */
-    if (path === '/api/reset' && request.method === 'POST') {
+    /* ---------- RESET (demo — admin only, wajah Simulasi default) ---------- */
+    if (path === '/api/reset' && method === 'POST') {
+      if (!USER) return tolak();
+      if (USER.peran !== 'admin') return j({ ok: false, error: 'khusus admin' }, 403);
+      const mode = (await request.json().catch(() => ({}))).mode || 'latihan';
+      const sesiId = (await sesiIdDari(DB, request, mode)) || 'live';
       await DB.batch([
-        DB.prepare('DELETE FROM posisi'), DB.prepare('DELETE FROM kejadian'), DB.prepare('DELETE FROM jamaah'), DB.prepare('DELETE FROM zona'),
+        DB.prepare('DELETE FROM posisi WHERE sesi_id=? AND mode=?').bind(sesiId, mode),
+        DB.prepare('DELETE FROM kejadian WHERE sesi_id=? AND mode=?').bind(sesiId, mode),
       ]);
       return j({ ok: true });
     }
