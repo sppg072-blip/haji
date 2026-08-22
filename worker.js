@@ -332,7 +332,13 @@ export default {
       const token = m.latihan_token || ('lt_' + [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, '0')).join(''));
       if (!m.latihan_token) { try { await DB.prepare('UPDATE jamaah SET latihan_token=? WHERE id=?').bind(token, id).run(); } catch (e) {} }
       const base = new URL(request.url).origin;
-      return j({ ok: true, token, url: base + '/latihan.html?tid=' + encodeURIComponent(token) });
+      // pastikan ada sesi latihan, lalu utuskan id-nya ke link agar data tercatat ke sesi yang benar
+      let sesiId = await sesiIdDari(DB, request, 'latihan');
+      if (!sesiId) {
+        sesiId = 's' + Date.now().toString(36);
+        try { await DB.prepare('INSERT INTO sesi (id, nama, mode, regu, waktu) VALUES (?,?,?,?,?)').bind(sesiId, 'Latihan Mandiri', 'latihan', '', nowISO()).run(); } catch (e) {}
+      }
+      return j({ ok: true, token, sesiId, url: base + '/latihan.html?tid=' + encodeURIComponent(token) + '&sesi=' + encodeURIComponent(sesiId) });
     }
 
     if (path.startsWith('/api/jamaah/') && method === 'GET') {
@@ -588,12 +594,20 @@ export default {
       const all = await semuaJamaah(DB, 'latihan', sesiId);
       const ms = scopeJamaah(all, USER);
       const agg = {};
-      if (sesiId) {
-        (await DB.prepare('SELECT jamaah_id, ritual, SUM(jarak_m) meter, COUNT(*) sesi FROM latihan WHERE sesi_id=? AND mode=? AND jamaah_id IS NOT NULL AND jamaah_id != ? GROUP BY jamaah_id, ritual').bind(sesiId, 'latihan', '').all()).results
-          .forEach(r => {
-            if (!agg[r.jamaah_id]) agg[r.jamaah_id] = {};
-            agg[r.jamaah_id][r.ritual] = { meter: Math.round(r.meter || 0), sesi: r.sesi };
-          });
+      const loadSesi = async (s) => (await DB.prepare('SELECT jamaah_id, ritual, SUM(jarak_m) meter, COUNT(*) sesi FROM latihan WHERE sesi_id=? AND mode=? AND jamaah_id IS NOT NULL AND jamaah_id != ? GROUP BY jamaah_id, ritual').bind(s, 'latihan', '').all()).results || [];
+      // muat sesuai sesi yang diminta
+      if (sesiId) (await loadSesi(sesiId)).forEach(r => { if (!agg[r.jamaah_id]) agg[r.jamaah_id] = {}; agg[r.jamaah_id][r.ritual] = { meter: Math.round(r.meter || 0), sesi: r.sesi }; });
+      // fallback: bila sesi diminta kosong & tidak ada data, tampilkan seluruh data latihan (agar tidak kosong karena salah sesi)
+      let pakaiFallback = !sesiId;
+      if (sesiId && !Object.keys(agg).length) {
+        const semua = (await DB.prepare('SELECT DISTINCT jamaah_id FROM latihan WHERE mode=? AND jamaah_id IS NOT NULL AND jamaah_id != ?').bind('latihan', '').all()).results || [];
+        if (semua.length) {
+          pakaiFallback = true;
+          for (const jm of semua) {
+            const r = await DB.prepare('SELECT jamaah_id, ritual, SUM(jarak_m) meter, COUNT(*) sesi FROM latihan WHERE mode=? AND jamaah_id=? AND jamaah_id != ? GROUP BY jamaah_id, ritual').bind('latihan', jm.jamaah_id, '').all();
+            (r.results || []).forEach(x => { if (!agg[x.jamaah_id]) agg[x.jamaah_id] = {}; agg[x.jamaah_id][x.ritual] = { meter: Math.round(x.meter || 0), sesi: x.sesi }; });
+          }
+        }
       }
       const rows = ms.map(m => {
         const a = agg[m.id] || {};
@@ -603,7 +617,7 @@ export default {
       });
       const byRegu = {};
       rows.forEach(r => { (byRegu[r.regu || 'Tanpa Regu'] = byRegu[r.regu || 'Tanpa Regu'] || []).push(r); });
-      return j({ ok: true, sesiId, rows, byRegu, total: rows.length });
+      return j({ ok: true, sesiId: sesiId || (pakaiFallback ? 'semua' : ''), fallback: pakaiFallback, rows, byRegu, total: rows.length });
     }
     if (path === '/api/latihan/me' && method === 'GET') {
       const tid = new URL(request.url).searchParams.get('tid') || '';

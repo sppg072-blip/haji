@@ -249,7 +249,7 @@ async function muatProgres(){
   const sesi = S.sesiLatihan;
   const d = await api('/api/latihan/progres' + (sesi ? '?sesi='+sesi : '') );
   if(!d.ok){ const el=document.getElementById('hasilProgres'); if(el) el.textContent='⚠️ '+(d.error||'gagal'); return; }
-  const el = document.getElementById('hasilProgres'); if(el) el.textContent = (d.total||0)+' jamaah · sesi '+(d.sesiId||'-');
+  const el = document.getElementById('hasilProgres'); if(el) el.textContent = (d.total||0)+' jamaah · sesi '+(d.sesiId||'-')+(d.fallback?' (menampilkan SEMUA sesi — sesi aktif kosong)':'');
   const rows = d.rows || [];
   const tbody = document.querySelector('#tabelProgres tbody');
   tbody.innerHTML = rows.map(m=>{

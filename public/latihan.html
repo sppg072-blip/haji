@@ -78,6 +78,8 @@ input{width:100%;padding:11px;border:1px solid #D8E2DC;border-radius:10px;font-s
 <script>
 const IS = new URLSearchParams(location.search);
 const TID = IS.get('tid') || '';
+const SESI_URL = IS.get('sesi') || '';   // sesi latihan dari link personal
+function sesiAktif(){ return SESI_URL || localStorage.getItem('tbk_sesi_latihan') || ''; }
 const LATIHAN = [
   ['Jalan Hotel → Masjidil Haram', 'Novotel Thakher City → Haram (naik shuttle/jeep umumnya; latih kakinya juga)', 2500],
   ['Tawaf 7 putaran — garis TERLUAR', 'Mengelilingi Ka\u2019bah 7x di barisan paling luar (ramai): total ±2 km berjalan pelan', 2000],
@@ -245,7 +247,7 @@ async function stop(klaim){
   if(!lt.aktif) return;
   lt.aktif=false; if(watch!=null) navigator.geolocation.clearWatch(watch); if(simTimer){clearInterval(simTimer);simTimer=null;}
   const selesai = lt.meter>=lt.target || klaim;
-  const body = { sesiId:(localStorage.getItem('tbk_sesi_latihan')||''), mode:'latihan', nama:nama(), targetM:lt.target, jarakM:Math.round(lt.meter), durasiS:Math.round((Date.now()-lt.t0)/1000), selesai, ritual:lt.ritual };
+  const body = { sesiId: sesiAktif(), mode:'latihan', nama:nama(), targetM:lt.target, jarakM:Math.round(lt.meter), durasiS:Math.round((Date.now()-lt.t0)/1000), selesai, ritual:lt.ritual };
   if(TID) body.tid = TID;
   const r = await fetch('/api/latihan',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
   const d = await r.json();
@@ -265,7 +267,7 @@ async function muatRiwayat(){
       : 'Belum ada.';
     return;
   }
-  const sesi = localStorage.getItem('tbk_sesi_latihan');
+  const sesi = sesiAktif();
   const d = await (await fetch('/api/latihan'+(sesi?'?sesi='+sesi:''))).json();
   const mine = (d.latihan||[]).filter(x=>(x.nama||'').toLowerCase()===nama().toLowerCase()).slice(0,8);
   document.getElementById('riwayat').innerHTML = mine.length
