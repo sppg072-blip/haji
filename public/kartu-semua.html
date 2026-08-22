@@ -4,6 +4,8 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cetak Semua Kartu — IPHI TAMBAKROMO</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <style>
 :root{--hijau:#0B5D3B;--emas:#B48A2F;--merah:#B4232A}
 *{box-sizing:border-box;margin:0;font-family:system-ui,'Segoe UI',sans-serif}
@@ -45,8 +47,9 @@ button{border:none;border-radius:10px;padding:11px 16px;font-size:13px;font-weig
 <div class="alat">
   <b>🖨️ Cetak Kartu Jamaah — IPHI TAMBAKROMO</b>
   <button onclick="window.print()">🖨️ Cetak Sekarang</button>
+  <button onclick="unduhSemuaPDF()">📄 Unduh PDF (kartu leher)</button>
   <button class="b2" onclick="location.href='admin.html'">← Kembali</button>
-  <small style="color:#5A6B62">A4 potret · <b>2 kartu/halaman (100×138 mm — ukuran kartu leher)</b> · cetak di karton/kertas tebal → potong → laminasi → tali gantung</small>
+  <small style="color:#5A6B62">Ukuran kartu: <b>100×138 mm (kartu leher)</b> · PDF: 1 kartu per halaman · Cetak di browser: A4 potret · 2 kartu/halaman · cetak di karton → potong → laminasi → tali gantung</small>
 </div>
 <div class="hal" id="hal"></div>
 <script>
@@ -96,7 +99,40 @@ if (!SESI || (SESI.peran!=='admin' && SESI.peran!=='ketrom')){
         <div class="sos">🆘 DARURAT — TEKAN "SOS" DI KARTU DIGITAL · HUBUNGI KETUA REGU</div>
       </div>`).join('');
     d.jamaah.forEach(m=>{ try { new QRCode(document.getElementById('qr-'+m.id), { text: host+'/jamaah.html?id='+m.id, width: 120, height: 120, correctLevel: QRCode.CorrectLevel.M }); } catch(e){} });
+    // simpan daftar kartu agar bisa diekspor per halaman
+    window.__kartuEls = Array.from(document.querySelectorAll('.kkartu'));
+    window.__kartuNama = d.jamaah.map(m=>m.nama);
   })();
+}
+
+/* ---- Ekspor semua kartu sebagai PDF (ukuran kartu leher 100×138 mm, 1 kartu per halaman) ---- */
+async function unduhSemuaPDF(){
+  if(typeof html2canvas==='undefined' || typeof window.jspdf==='undefined'){ alert('Library PDF belum termuat (butuh internet).'); return; }
+  const els = window.__kartuEls || Array.from(document.querySelectorAll('.kkartu'));
+  const nama = window.__kartuNama || [];
+  if(!els.length){ alert('Belum ada kartu untuk diekspor.'); return; }
+  const btn = event.target; const lbl = btn.innerHTML; btn.textContent = '⏳ Membuat PDF… ('+els.length+' kartu)'; btn.disabled = true;
+  const CARA = 1;  // 1 kartu per halaman (ukuran kartu leher)
+  try {
+    const { jsPDF } = window.jspdf;
+    const cardW = 100, cardH = 138, m = 3;
+    const pdf = new jsPDF({ orientation:'portrait', unit:'mm', format:[cardW, cardH] });
+    for (let i=0;i<els.length;i++){
+      const canvas = await html2canvas(els[i], { scale:2, backgroundColor:'#ffffff', useCORS:true, logging:false });
+      const img = canvas.toDataURL('image/jpeg', 0.92);
+      if (i>0) pdf.addPage([cardW, cardH], 'portrait');
+      const maxW = cardW - m*2, maxH = cardH - m*2;
+      const ratio = Math.min(maxW/canvas.width, maxH/canvas.height);
+      const dw = canvas.width*ratio, dh = canvas.height*ratio;
+      pdf.addImage(img, 'JPEG', (cardW-dw)/2, (cardH-dh)/2, dw, dh);
+      btn.textContent = '⏳ Membuat PDF… (' + (i+1) + '/' + els.length + ')';
+    }
+    pdf.save('kartu-jamaah-' + els.length + '.pdf');
+    btn.innerHTML = lbl; btn.disabled = false;
+  } catch(e){
+    btn.innerHTML = lbl; btn.disabled = false;
+    alert('Gagal membuat PDF: ' + e.message);
+  }
 }
 </script>
 </body>

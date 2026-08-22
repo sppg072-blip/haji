@@ -66,7 +66,14 @@ dialog#dlgLat select,dialog#dlgLat input{width:100%;padding:10px;border:1px soli
       <button class="bsaya" onclick="sayaDiSini()"><i class="fas fa-location-dot"></i> Saya di sini (check-in)</button>
       <button class="bsos" onclick="sos()"><i class="fas fa-triangle-exclamation"></i> SOS — AKU TERPISAH!</button>
       <button class="bsaya" style="background:#0B5D3B" onclick="kirimPosisiWA()"><i class="fab fa-whatsapp"></i> Kirim Posisi Saya Sekarang via WA</button>
-      <button class="bwa" onclick="unduhPDF()"><i class="fas fa-file-pdf"></i> 📄 Unduh PDF (½ A4)</button>
+      <div style="display:flex;gap:8px;align-items:center;width:100%">
+        <select id="pdfSize" style="flex:1;padding:10px;border:1px solid var(--garis);border-radius:10px;font-size:12px;font-weight:700">
+          <option value="kartu-leher">📇 Kartu Leher (100×138 mm)</option>
+          <option value="a5">½ A4 (148×210 mm)</option>
+          <option value="a4">A4 (210×297 mm)</option>
+        </select>
+        <button class="bwa" onclick="unduhPDF()" style="flex:1;white-space:nowrap"><i class="fas fa-file-pdf"></i> 📄 Unduh PDF</button>
+      </div>
       <button class="bwa" onclick="window.print()"><i class="fas fa-print"></i> 🖨️ Cetak</button>
     </div>
     <div class="hasil" id="hasil"></div>
@@ -130,13 +137,17 @@ async function unduhPDF(){
   const kartu = document.querySelector('.kartu');
   if(!kartu){ alert('Kartu belum dimuat'); return; }
   if(typeof html2canvas==='undefined' || typeof window.jspdf==='undefined'){ alert('Library PDF belum termuat (butuh internet). Coba lagi / hardware refresh.'); return; }
+  // pilihan ukuran (default: kartu leher 100×138 mm)
+  const sel = document.getElementById('pdfSize');
+  const uk = sel ? sel.value : 'kartu-leher';
+  const DIM = { 'kartu-leher': [100,138], 'a5':[148,210], 'a4':[210,297] };
+  const [pageW, pageH] = DIM[uk] || DIM['kartu-leher'];
   const btn = event.target; const lbl = btn.innerHTML; btn.textContent = '⏳ Membuat PDF…'; btn.disabled = true;
   try {
     const canvas = await html2canvas(kartu, { scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false });
     const img = canvas.toDataURL('image/jpeg', 0.93);
     const { jsPDF } = window.jspdf;
-    // Halaman ½ A4 (A5 portrait): 148 × 210 mm — 1 kartu per halaman
-    const pageW = 148, pageH = 210, m = 6;
+    const m = 5;
     const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: [pageW, pageH] });
     const maxW = pageW - m*2, maxH = pageH - m*2;
     const ratio = Math.min(maxW / canvas.width, maxH / canvas.height);
