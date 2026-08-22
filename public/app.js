@@ -1,5 +1,54 @@
 /* IPHI TAMBAKROMO dashboard — polling /api/state tiap 3 detik (realtime ringan tanpa WebSocket) */
 let peta, marker = {}, lingkaran = [], state = null, simTimer = null, dlgMode = '';
+let SESI = null, peranPilih = '';
+try { SESI = JSON.parse(localStorage.getItem('tbk_sesi') || 'null'); } catch (e) {}
+
+function cekSesi() {
+  if (SESI && SESI.peran) return true;
+  const ov = document.getElementById('loginOv'); ov.style.display = 'flex';
+  isiReguLogin(); return false;
+}
+async function isiReguLogin() {
+  const d = await (await fetch('/api/state')).json();
+  const regu = [...new Set(d.jamaah.map(m => m.regu).filter(Boolean))];
+  document.getElementById('loginRegu').innerHTML = regu.map(r => `<option>${r}</option>`).join('');
+}
+function pilihPeran(p) {
+  peranPilih = p;
+  ['ketrom', 'ketua-regu', 'admin'].forEach(x => document.getElementById('pb-' + x).classList.toggle('on', x === p));
+  document.getElementById('wrapRegu').style.display = p === 'ketua-regu' ? '' : 'none';
+}
+async function doLogin() {
+  if (!peranPilih) { document.getElementById('loginErr').textContent = 'Pilih peran dulu'; return; }
+  const r = await fetch('/api/login', { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ peran: peranPilih, kode: document.getElementById('loginKode').value.trim(), regu: document.getElementById('loginRegu').value }) });
+  const d = await r.json();
+  if (!d.ok) { document.getElementById('loginErr').textContent = '❌ ' + d.error; return; }
+  SESI = { peran: d.peran, regu: d.regu };
+  localStorage.setItem('tbk_sesi', JSON.stringify(SESI));
+  location.reload();
+}
+function keluar() { localStorage.removeItem('tbk_sesi'); location.reload(); }
+
+function terapkanPeran() {
+  if (!SESI) return;
+  const linkAdmin = document.querySelector('a[href="admin.html"]');
+  if (linkAdmin) linkAdmin.style.display = SESI.peran === 'admin' ? '' : 'none';
+  const stat = document.getElementById('stat');
+  const lbl = { 'ketrom': '🧭 Ketua Rombongan', 'ketua-regu': '🚩 Ketua Regu: ' + (SESI.regu || '-'), 'admin': '🛂 Admin IPHI' }[SESI.peran];
+  const kel = document.createElement('span'); kel.textContent = lbl + ' · keluar'; kel.style.cursor = 'pointer';
+  kel.style.background = 'rgba(255,255,255,.28)'; kel.onclick = keluar;
+  stat.appendChild(kel);
+  if (SESI.peran === 'ketua-regu' && state) {
+    const ids = new Set(state.jamaah.filter(m => m.regu === SESI.regu).map(m => m.id));
+    state.jamaah = state.jamaah.filter(m => ids.has(m.id));
+    state.kejadian = state.kejadian.filter(k => !k.jamaah_id || ids.has(k.jamaah_id));
+    Object.keys(marker).forEach(id => { if (!ids.has(id)) { peta.removeLayer(marker[id]); delete marker[id]; } });
+    state.stat.total = state.jamaah.length;
+    state.stat.ble = state.jamaah.filter(m => !m.punya_hp).length;
+    state.stat.diZonaBenar = state.jamaah.filter(m => m.posisi && m.zona !== 'di luar zona').length;
+  }
+}
 
 async function seed() { await fetch('/api/seed', { method: 'POST' }); }
 
@@ -12,6 +61,7 @@ function init() {
 
 async function polling() {
   const r = await fetch('/api/state'); state = await r.json();
+  terapkanPeran();
   gambarZona(); gambarMarker(); renderDaftar(); renderKejadian(); renderStat();
   if (!dlg.open) isiDialog();
 }
@@ -142,7 +192,11 @@ async function tikSimulasi() {
   polling();
 }
 
-window.addEventListener('DOMContentLoaded', async () => { await seed(); init(); });
+window.addEventListener('DOMContentLoaded', async () => {
+  await seed();
+  if (!cekSesi()) return;      // tampilkan login, tunggu masuk
+  init();
+});
 
 /* ---- navigasi tab bawah (HP) ---- */
 function tabPeta(){ document.body.classList.remove('tampil-panel');

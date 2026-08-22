@@ -63,6 +63,14 @@ export default {
     const DB = env.DB;
     if (!path.startsWith('/api/')) return env.ASSETS.fetch(request);
 
+    /* ---------- LOGIN PERAN (kode akses, bisa dioverride via wrangler vars) ---------- */
+    if (path === '/api/login' && request.method === 'POST') {
+      const b = await request.json();
+      const KODE = { admin: env.KODE_ADMIN || 'IPHI-ADMIN', ketrom: env.KODE_KETROM || 'IPHI-KETROM', 'ketua-regu': env.KODE_REGU || 'IPHI-REGU' };
+      if (b && KODE[b.peran] && b.kode === KODE[b.peran]) return j({ ok: true, peran: b.peran, regu: b.regu || '' });
+      return j({ ok: false, error: 'kode akses salah' }, 401);
+    }
+
     /* ---------- SEED (idempoten) ---------- */
     if (path === '/api/seed' && request.method === 'POST') {
       try { await DB.prepare('ALTER TABLE jamaah ADD COLUMN foto TEXT').run(); } catch (e) {} /* migrasi otomatis v1.1 */
