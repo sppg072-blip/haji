@@ -1,4 +1,4 @@
-/* SISTEM TAMBAKROMO dashboard — polling /api/state tiap 3 detik (realtime ringan tanpa WebSocket) */
+/* IPHI TAMBAKROMO dashboard — polling /api/state tiap 3 detik (realtime ringan tanpa WebSocket) */
 let peta, marker = {}, lingkaran = [], state = null, simTimer = null, dlgMode = '';
 
 async function seed() { await fetch('/api/seed', { method: 'POST' }); }
@@ -44,7 +44,7 @@ function gambarMarker() {
     const emoji = sumberEmoji(m.posisi.sumber);
     const wa = waDigits(m.hp);
     const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${m.posisi.lat},${m.posisi.lng}`;
-    const waUrl = wa ? `https://wa.me/${wa}?text=${encodeURIComponent('Assalamualaikum ' + m.nama + ', kami dari tim regu memantau posisi Anda di SISTEM TAMBAKROMO.')}` : '';
+    const waUrl = wa ? `https://wa.me/${wa}?text=${encodeURIComponent('Assalamualaikum ' + m.nama + ', kami dari tim regu memantau posisi Anda di IPHI TAMBAKROMO.')}` : '';
     const popup = `${m.foto ? `<img src="${m.foto}" style="width:52px;height:52px;border-radius:9px;object-fit:cover;margin-bottom:4px">` : ''}<b>${m.nama}</b><br><small>${m.punya_hp ? '📱 ber-HP' : '⌚ gelang BLE ' + (m.beacon_id || '')}<br>Sumber: ${m.posisi.sumber} · ${new Date(m.posisi.waktu).toLocaleTimeString('id-ID')}<br>Zona: <b>${m.zona}</b><br><a href="jamaah.html?id=${m.id}" target="_blank">buka kartu 🪪</a></small><br><small>
       <a href="${mapsUrl}" target="_blank" rel="noopener" style="display:inline-flex;gap:4px;align-items:center;margin-top:4px;text-decoration:none;background:#EFF3EF;border:1px solid #D8E2DC;border-radius:8px;padding:4px 9px;font-weight:700">🗺️ Google Maps</a>
       ${waUrl ? `<a href="${waUrl}" target="_blank" rel="noopener" style="display:inline-flex;gap:4px;align-items:center;margin-top:4px;text-decoration:none;background:#E7F6EC;border:1px solid #BEE3CC;border-radius:8px;padding:4px 9px;font-weight:700;color:#196A3D">💬 WhatsApp</a>` : ''}

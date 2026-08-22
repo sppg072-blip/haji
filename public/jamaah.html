@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Kartu Jamaah — SISTEM TAMBAKROMO</title>
+<title>Kartu Jamaah — IPHI TAMBAKROMO</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"/>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <style>
@@ -33,7 +33,7 @@ button{border:none;border-radius:12px;padding:14px;font-size:14.5px;font-weight:
 </head>
 <body>
 <div class="kartu">
-  <div class="kpala"><div style="font-size:10px;letter-spacing:3px;font-weight:800;opacity:.85;margin-bottom:8px">SISTEM TAMBAKROMO</div>
+  <div class="kpala"><div style="font-size:10px;letter-spacing:3px;font-weight:800;opacity:.85;margin-bottom:8px">IPHI TAMBAKROMO</div>
     <div class="ava" id="ava">--</div>
     <h1 id="nama">Memuat…</h1>
     <small id="regu">—</small>
@@ -49,7 +49,7 @@ button{border:none;border-radius:12px;padding:14px;font-size:14.5px;font-weight:
     </div>
     <div class="hasil" id="hasil"></div>
   </div>
-  <div class="kaki">Kartu Keselamatan Jamaah — <b>SISTEM TAMBAKROMO</b> · Tracking Amanah Mengawal Barisan · Awasi Kendali Rombongan · Optimalisasi Manajemen Operasional · tunjukkan QR ini kepada ketua regu · data lokasi hanya dikirim saat tombol ditekan</div>
+  <div class="kaki">Kartu Keselamatan Jamaah — <b>IPHI TAMBAKROMO</b> · Tracking Amanah Mengawal Barisan · Awasi Kendali Rombongan · Optimalisasi Manajemen Operasional · tunjukkan QR ini kepada ketua regu · data lokasi hanya dikirim saat tombol ditekan</div>
 </div>
 <script>
 const id = new URLSearchParams(location.search).get('id') || 'jm01';
@@ -81,7 +81,7 @@ function posisiLalu(cb){
 function sayaDiSini(){ posisiLalu((lat,lng)=>kirim('/api/checkin',lat,lng,'kartu-jamaah')); }
 function sos(){ posisiLalu((lat,lng)=>kirim('/api/sos',lat,lng)); }
 function bagikanWA(){
-  const teks = encodeURIComponent('[SISTEM TAMBAKROMO] Assalamualaikum, saya membagikan live location saya untuk pemantauan ketua regu. Terima kasih.');
+  const teks = encodeURIComponent('[IPHI TAMBAKROMO] Assalamualaikum, saya membagikan live location saya untuk pemantauan ketua regu. Terima kasih.');
   window.open('https://wa.me/?text='+teks,'_blank');
   alert('Setelah WhatsApp terbuka, lampirkan "Lokasi Langsung/Live Location" melalui ikon klip → Lokasi.');
 }
