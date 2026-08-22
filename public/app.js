@@ -208,7 +208,7 @@ function tabPanel(){ document.body.classList.add('tampil-panel');
 /* ---- MODE LATIHAN: zona dipusatkan di posisi nyata ketua (uji HP) ---- */
 async function modeLatihan(){
   if(!navigator.geolocation){ toast('Perangkat tidak mendukung lokasi'); return; }
-  if(!confirm('Pindahkan semua zona simulasi ke sekitar posisi Anda sekarang?\n(Butuh izin lokasi browser. Semua jamaah ditempatkan di Markas.)')) return;
+  if(!confirm('Gunakan POSISI ANDA SEKARANG sebagai pusat zona ritual?\n(Mode GPS Nyata — butuh izin lokasi. Semua jamaah ditempatkan di Markas.)')) return;
   navigator.geolocation.getCurrentPosition(async p=>{
     const r=await fetch('/api/zone/mode',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({mode:'latihan',lat:p.coords.latitude,lng:p.coords.longitude})});
     const d=await r.json();
@@ -216,7 +216,7 @@ async function modeLatihan(){
   },()=>toast('Tidak bisa membaca lokasi — izinkan akses lokasi di browser','e'),{enableHighAccuracy:true,timeout:8000});
 }
 async function modeMakkah(){
-  if(!confirm('Kembali ke Mode Makkah (zona ritual asli)?')) return;
+  if(!confirm('Beralih ke SIMULASI MAKKAH (zona ritual asli di Makkah)?')) return;
   const r=await fetch('/api/zone/mode',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({mode:'makkah'})});
   const d=await r.json();
   if(d.ok){ polling(); setTimeout(()=>peta.flyTo([21.4190,39.8550],12),400); }

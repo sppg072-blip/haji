@@ -96,7 +96,7 @@ export default {
         ['jm10', 'Hj. Jasmin Rahmawati', 'X1189430', '0812-3100-110', 62, 'Regu 1 – Wisata Iman', 'Hotel Al-Safa', 1, null, null],
       ];
       for (const z of zonaSeed) await DB.prepare('INSERT INTO zona VALUES (?,?,?,?,?,?)').bind(...z).run();
-      for (const m of jamaahSeed) await DB.prepare('INSERT INTO jamaah VALUES (?,?,?,?,?,?,?,?,?,?)').bind(...m).run();
+      for (const m of jamaahSeed) await DB.prepare('INSERT INTO jamaah VALUES (?,?,?,?,?,?,?,?,?,?,?)').bind(...m, '').run(); /* + kolom foto (kosong) */
       // posisi awal: semua di hotel
       for (const m of jamaahSeed) {
         const lat = 21.4265 + (Math.random() - 0.5) * 0.002, lng = 39.8187 + (Math.random() - 0.5) * 0.002;
@@ -226,23 +226,24 @@ export default {
     ];
     if (path === '/api/zone/mode' && request.method === 'POST') {
       const b = await request.json();
-      if (b && b.mode === 'latihan' && Number.isFinite(b.lat) && Number.isFinite(b.lng)) {
+      if ((b && b.mode === 'latihan' || b && b.mode === 'nyata') && Number.isFinite(b.lat) && Number.isFinite(b.lng)) {
         const lat = b.lat, lng = b.lng;
         const dLat = m => m / 111320, dLng = m => m / (111320 * Math.cos(lat * Math.PI / 180));
-        const zonaLatihan = [
-          ['z_hotel', 'Markas (Hotel Simulasi)', lat, lng, 120, '#0E7490'],
-          ['z_haram', 'Masjid Simulasi (250 m utara)', lat + dLat(250), lng, 150, '#B4232A'],
-          ['z_mina', 'Mina Simulasi (700 m timur)', lat, lng + dLng(700), 250, '#12855A'],
-          ['z_arafah', 'Arafah Simulasi (1,2 km selatan)', lat - dLat(1200), lng, 300, '#B48A2F'],
-          ['z_muzd', 'Muzdalifah Simulasi (800 m barat)', lat, lng - dLng(800), 200, '#4338CA'],
+        /* MODE GPS NYATA (utama): zona ritual diletakkan di sekitar posisi pengguna */
+        const zonaNyata = [
+          ['z_hotel', 'Markas / Hotel', lat, lng, 120, '#0E7490'],
+          ['z_haram', 'Masjid (250 m utara)', lat + dLat(250), lng, 150, '#B4232A'],
+          ['z_mina', 'Mina (700 m timur)', lat, lng + dLng(700), 250, '#12855A'],
+          ['z_arafah', 'Arafah (1,2 km selatan)', lat - dLat(1200), lng, 300, '#B48A2F'],
+          ['z_muzd', 'Muzdalifah (800 m barat)', lat, lng - dLng(800), 200, '#4338CA'],
         ];
         await DB.prepare('DELETE FROM zona').run();
-        for (const z of zonaLatihan) await DB.prepare('INSERT INTO zona VALUES (?,?,?,?,?,?)').bind(...z).run();
+        for (const z of zonaNyata) await DB.prepare('INSERT INTO zona VALUES (?,?,?,?,?,?)').bind(...z).run();
         const ms = await semuaJamaah(DB);
         for (const m of ms) await catatPosisiKejadian(DB, m.id, lat + (Math.random() - .5) * 0.001, lng + (Math.random() - .5) * 0.001, 'checkin', 20);
         await DB.prepare('INSERT INTO kejadian (jamaah_id,tipe,zona,keterangan,waktu) VALUES (?,?,?,?,?)')
-          .bind(null, 'checkin', null, 'MODE LATIHAN dimulai - zona dipusatkan di posisi ketua regu', nowISO()).run();
-        return j({ ok: true, mode: 'latihan', pusat: { lat, lng } });
+          .bind(null, 'checkin', null, 'MODE GPS NYATA aktif - zona ritual berpusat di posisi Anda', nowISO()).run();
+        return j({ ok: true, mode: 'nyata', pusat: { lat, lng } });
       }
       if (b && b.mode === 'makkah') {
         await DB.prepare('DELETE FROM zona').run();
@@ -251,7 +252,7 @@ export default {
         const hotel = ZONA_MAKKAH[4];
         for (const m of ms) await catatPosisiKejadian(DB, m.id, hotel[2] + (Math.random() - .5) * 0.002, hotel[3] + (Math.random() - .5) * 0.002, 'checkin', 25);
         await DB.prepare('INSERT INTO kejadian (jamaah_id,tipe,zona,keterangan,waktu) VALUES (?,?,?,?,?)')
-          .bind(null, 'checkin', null, 'Kembali ke MODE MAKKAH', nowISO()).run();
+          .bind(null, 'checkin', null, 'MODE SIMULASI MAKKAH aktif', nowISO()).run();
         return j({ ok: true, mode: 'makkah' });
       }
       return j({ ok: false, error: 'mode tidak dikenal' }, 400);
