@@ -80,8 +80,16 @@ function initApp() {
 function pilihLokasi(l) {
   S.lokasi = l;
   document.getElementById('lokasiOv').style.display = 'none';
-  // selalu minta pilih mode setelah memilih lokasi (alur: login -> lokasi -> mode)
+  // di Makkah TIDAK ada simulasi -> sembunyikan pilihan Simulasi (overlay & toggle)
+  const makkah = (l === 'makkah');
+  const mdSim = document.getElementById('mdSimulasi');
+  if (mdSim) mdSim.style.display = makkah ? 'none' : '';
+  const wSim = document.getElementById('wSim');
+  if (wSim) wSim.style.display = makkah ? 'none' : '';
+  // Makkah selalu Tracking
+  if (makkah && S.wajah !== 'nyata') S.wajah = 'nyata';
   document.getElementById('modeOv').style.display = 'flex';
+  renderNav();
 }
 /* Set zona default sesuai lokasi (Indonesia = posisi Anda; Makkah = koordinat asli). */
 async function setZonaLokasi() {
@@ -108,6 +116,8 @@ async function setZonaLokasi() {
 
 /* ---------- WAJAH ---------- */
 function pilihWajah(w, silent) {
+  // di Makkah TIDAK ada simulasi -> paksa ke Tracking
+  if (S.lokasi === 'makkah') w = 'nyata';
   S.wajah = w;
   document.getElementById('modeOv').style.display = 'none';
   // kalau baru pilih mode & lokasi indonesia & tracking, set zona
@@ -155,19 +165,21 @@ const VIEW_LABEL = { dash: '🗺️ Dashboard', kelola: '🛂 Kelola Jamaah', pe
 function menuItems() {
   const p = S.sesi && S.sesi.peran;
   const w = S.wajah;
+  const isInd = S.lokasi === 'indonesia';        // indonesia: simulasi + tracking; makkah: hanya tracking
   const items = [];
   items.push({ v: 'dash', l: '🗺️ Dashboard' });
   if (p === 'admin') items.push({ v: 'kelola', l: '🛂 Kelola Jamaah' });
   if (p === 'admin') items.push({ v: 'pengguna', l: '👥 Pengguna' });
-  if (p === 'admin' || p === 'ketrom' || p === 'ketua-regu') items.push({ v: 'progres', l: '📊 Progres Latihan' });
   const bolehKal = (p === 'admin' || p === 'ketrom');   // kalibrasi & reset hanya admin/karom
+  // Progres Latihan & Simulasi hanya relevan di Indonesia (latihan pra-berangkat)
+  if (isInd && (p === 'admin' || p === 'ketrom' || p === 'ketua-regu')) items.push({ v: 'progres', l: '📊 Progres Latihan' });
   // tombol ganti lokasi (selalu)
-  items.push({ l: '📍 Ganti Lokasi (' + (S.lokasi === 'indonesia' ? '🇮🇩 Indonesia' : '🕋 Makkah') + ')', act: 'gantiLokasi()' });
+  items.push({ l: '📍 Ganti Lokasi (' + (isInd ? '🇮🇩 Indonesia' : '🕋 Makkah') + ')', act: 'gantiLokasi()' });
   if (w === 'latihan') {
-    items.push({ v: 'simulasi', l: '🥾 Setup Simulasi' });
-    items.push({ l: '🥾 Latihan Mandiri', href: 'latihan.html' });
-    items.push({ l: '🧪 Simulator', href: 'sim.html' });
-    if (bolehKal) { items.push({ l: '🎯 Kalibrasi Titik', act: 'bukaKal()' }); }
+    if (isInd) items.push({ v: 'simulasi', l: '🥾 Setup Simulasi' });
+    if (isInd) items.push({ l: '🥾 Latihan Mandiri', href: 'latihan.html' });
+    if (isInd && p === 'admin') items.push({ l: '🧪 Simulator', href: 'sim.html' });     // Simulator hanya admin
+    if (bolehKal) items.push({ l: '🎯 Kalibrasi Titik', act: 'bukaKal()' });
   } else {
     if (bolehKal) { items.push({ l: '🎯 Kalibrasi Titik', act: 'bukaKal()' }); items.push({ l: '🔁 Reset Zona Lokasi', act: 'resetZona()' }); }
     items.push({ l: '🖨️ Kartu Massal', href: 'kartu-semua.html' });
