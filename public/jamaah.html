@@ -65,7 +65,8 @@ async function init(){
   document.getElementById('info').innerHTML = `
     <div><b>Paspor</b>${m.paspor||'-'}</div><div><b>Usia</b>${m.umur||'-'} th</div>
     <div><b>Hotel</b>${m.hotel||'-'}</div><div><b>Zona terakhir</b>${m.zona}</div>
-    ${m.catatan?`<div style="grid-column:1/3"><b>Catatan</b>${m.catatan}</div>`:''}`;
+    ${m.catatan?`<div style="grid-column:1/3"><b>Catatan</b>${m.catatan}</div>`:''}
+    <div style="grid-column:1/3"><b>No. HP</b><a href="https://wa.me/${(m.hp||'').replace(/[^0-9]/g,'').replace(/^0/,'62')}" target="_blank" style="color:#0B5D3B;font-weight:700">${m.hp||'—'} 💬</a></div>`;
   new QRCode(document.getElementById('qr'), { text: location.href, width: 128, height: 128, correctLevel: QRCode.CorrectLevel.M });
 }
 async function kirim(path, lat, lng, metode){

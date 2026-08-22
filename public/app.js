@@ -42,7 +42,13 @@ function gambarMarker() {
     if (!m.posisi) return;
     const warna = m.punya_hp ? '#12855A' : '#B48A2F';
     const emoji = sumberEmoji(m.posisi.sumber);
-    const popup = `${m.foto ? `<img src="${m.foto}" style="width:52px;height:52px;border-radius:9px;object-fit:cover;margin-bottom:4px">` : ''}<b>${m.nama}</b><br><small>${m.punya_hp ? '📱 ber-HP' : '⌚ gelang BLE ' + (m.beacon_id || '')}<br>Sumber: ${m.posisi.sumber} · ${new Date(m.posisi.waktu).toLocaleTimeString('id-ID')}<br>Zona: <b>${m.zona}</b><br><a href="jamaah.html?id=${m.id}" target="_blank">buka kartu 🪪</a></small>`;
+    const wa = waDigits(m.hp);
+    const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${m.posisi.lat},${m.posisi.lng}`;
+    const waUrl = wa ? `https://wa.me/${wa}?text=${encodeURIComponent('Assalamualaikum ' + m.nama + ', kami dari tim regu memantau posisi Anda di SISTEM TAMBAKROMO.')}` : '';
+    const popup = `${m.foto ? `<img src="${m.foto}" style="width:52px;height:52px;border-radius:9px;object-fit:cover;margin-bottom:4px">` : ''}<b>${m.nama}</b><br><small>${m.punya_hp ? '📱 ber-HP' : '⌚ gelang BLE ' + (m.beacon_id || '')}<br>Sumber: ${m.posisi.sumber} · ${new Date(m.posisi.waktu).toLocaleTimeString('id-ID')}<br>Zona: <b>${m.zona}</b><br><a href="jamaah.html?id=${m.id}" target="_blank">buka kartu 🪪</a></small><br><small>
+      <a href="${mapsUrl}" target="_blank" rel="noopener" style="display:inline-flex;gap:4px;align-items:center;margin-top:4px;text-decoration:none;background:#EFF3EF;border:1px solid #D8E2DC;border-radius:8px;padding:4px 9px;font-weight:700">🗺️ Google Maps</a>
+      ${waUrl ? `<a href="${waUrl}" target="_blank" rel="noopener" style="display:inline-flex;gap:4px;align-items:center;margin-top:4px;text-decoration:none;background:#E7F6EC;border:1px solid #BEE3CC;border-radius:8px;padding:4px 9px;font-weight:700;color:#196A3D">💬 WhatsApp</a>` : ''}
+    </small>`;
     if (marker[m.id]) { marker[m.id].setLatLng([m.posisi.lat, m.posisi.lng]); marker[m.id].setPopupContent(popup); }
     else marker[m.id] = L.marker([m.posisi.lat, m.posisi.lng], { icon: ikonPin(warna, emoji) }).addTo(peta).bindPopup(popup);
   });
@@ -70,12 +76,16 @@ function renderDaftar() {
     </div>`;
   }).join('');
 }
+function waDigits(t){const d=String(t||'').replace(/[^0-9]/g,'');if(!d)return '';
+  if(d.startsWith('0'))return '62'+d.slice(1);if(d.startsWith('62'))return d;if(d.startsWith('8'))return '62'+d;return d;}
 const inisial = n => n.replace(/^(H\.|Hj\.)\s*/, '').split(' ').slice(0, 2).map(x => x[0]).join('').toUpperCase();
 
 function renderKejadian() {
   document.getElementById('kejadian').innerHTML = state.kejadian.slice(0, 25).map(k => {
     const ikon = { sos: '🆘', masuk_zona: '🟢', keluar_zona: '🟠', checkin: '✅', ble_terlihat: '⌚' }[k.tipe] || '•';
-    return `<div class="kj">${ikon} <b>${k.nama || ''}</b> — ${k.keterangan}<br><small style="color:var(--abu)">${new Date(k.waktu).toLocaleTimeString('id-ID')}</small></div>`;
+    const mJ = k.jamaah_id ? state.jamaah.find(x => x.id === k.jamaah_id) : null;
+    const waK = mJ ? waDigits(mJ.hp) : '';
+    return `<div class="kj">${ikon} <b>${k.nama || ''}</b> — ${k.keterangan}${(k.tipe === 'sos' && waK) ? ` <a href="https://wa.me/${waK}" target="_blank" rel="noopener" style="font-weight:800;color:#196A3D">💬 hubungi</a>` : ''}<br><small style="color:var(--abu)">${new Date(k.waktu).toLocaleTimeString('id-ID')}</small></div>`;
   }).join('') || '<div style="font-size:11px;color:var(--abu)">Belum ada kejadian.</div>';
 }
 
