@@ -52,7 +52,6 @@ button{border:none;border-radius:12px;padding:15px;font-size:15px;font-weight:80
       <button class="bsaya" onclick="sayaDiSini()"><i class="fas fa-location-dot"></i> Saya di sini (check-in)</button>
       <button class="bsos" onclick="sos()"><i class="fas fa-triangle-exclamation"></i> SOS — AKU TERPISAH!</button>
       <button class="bsaya" style="background:#0B5D3B" onclick="kirimPosisiWA()"><i class="fab fa-whatsapp"></i> Kirim Posisi Saya Sekarang via WA</button>
-      <button class="bwa" onclick="liveWA()"><i class="fab fa-whatsapp"></i> Live Location WA — 4 langkah manual</button>
       <button class="bwa" onclick="window.print()"><i class="fas fa-print"></i> 🖨️ Cetak Kartu Ini</button>
     </div>
     <div class="hasil" id="hasil"></div>
@@ -98,14 +97,10 @@ function kirimPosisiWA(){
   posisiLalu((lat,lng)=>{
     const jam = new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
     const peta = 'https://maps.google.com/?q='+lat.toFixed(6)+','+lng.toFixed(6);
-    const teks = encodeURIComponent('[IPHI TAMBAKROMO] Assalamualaikum. Posisi saya saat ini ('+jam+' WKB):\n'+peta+'\n\nKartu digital saya: '+location.href);
+    const teks = encodeURIComponent('[IPHI TAMBAKROMO] Assalamualaikum, saya berada di posisi ini ('+jam+') dan MENUNGGU DIJEMPUT. Peta (klik untuk rute):\n'+peta+'\n\nKartu digital saya: '+location.href);
     window.open('https://wa.me/?text='+teks,'_blank');
     document.getElementById('hasil').textContent='✅ Posisi terkirim via WA (peta bisa diklik penerima)';
   });
-}
-function liveWA(){
-  /* JUJUR: WhatsApp tidak punya API live location - harus manual, 4 langkah */
-  alert('WhatsApp tidak mengizinkan aplikasi memicu Live Location otomatis (kebijakan privasi). Lakukan 4 langkah ini sendiri:\n\n1. Buka WhatsApp, pilih chat Ketua Regu\n2. Ketuk ikon klip / plus (lampirkan)\n3. Pilih "Lokasi" → "Lokasi Langsung / Share Live Location"\n4. Pilih durasi 8 jam → kirim\n\nCatatan: posisi langsung Anda juga otomatis terkirim ke dashboard ketua setiap kali menekan "Saya di sini".');
 }
 init();
 </script>
