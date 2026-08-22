@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS users (
   nama TEXT DEFAULT '',
   peran TEXT NOT NULL,                      -- admin | ketrom | ketua-regu
   regu TEXT DEFAULT '',
+  wa TEXT DEFAULT '',                       -- nomor WA ketua regu (untuk notifikasi check-in/SOS)
   aktif INTEGER DEFAULT 1
 );
 

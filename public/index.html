@@ -198,7 +198,7 @@ tr:hover td{background:#F6FAF7}
       <button class="btn b1" onclick="bukaUser()">＋ Tambah Pengguna</button>
       <button class="btn b-abu" onclick="muatUsers()">🔄 Segarkan</button>
     </div>
-    <div style="overflow:auto"><table id="tabelUser"><thead><tr><th>Pengguna</th><th>Peran</th><th>Regu</th><th>Status</th><th>Aksi</th></tr></thead><tbody></tbody></table></div>
+    <div style="overflow:auto"><table id="tabelUser"><thead><tr><th>Pengguna</th><th>Peran</th><th>Regu</th><th>No. WA</th><th>Status</th><th>Aksi</th></tr></thead><tbody></tbody></table></div>
     <div class="hasil" id="hasilUser"></div>
   </div>
 </div>
@@ -289,6 +289,7 @@ tr:hover td{background:#F6FAF7}
   <label>Peran *</label>
   <select id="uPeran"><option value="ketua-regu">🚩 Ketua Regu (KaRu)</option><option value="ketrom">🧭 Ketua Rombongan (KaRom)</option><option value="admin">🛂 Admin</option></select>
   <div id="uWrapRegu"><label>Regu yang diawasi (untuk KaRu) *</label><input id="uRegu" placeholder="mis. Regu 6 - Wisata Iman"></div>
+  <label>Nomor WhatsApp (untuk notifikasi check-in/SOS jamaah)</label><input id="uWa" placeholder="0812-3456-7890">
   <label>Kata Sandi *</label><input id="uSandi" placeholder="min. 4 karakter">
   <div class="baris-tombol" style="justify-content:flex-end;margin-top:14px">
     <button class="btn b-abu" onclick="dlgUser.close()">Batal</button><button class="btn b1" onclick="simpanUser()">Simpan</button>

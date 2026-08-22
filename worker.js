@@ -112,6 +112,10 @@ async function migrasi(DB) {
   if (!(await kolomAda(DB, 'latihan', 'ritual'))) {
     try { await DB.prepare('ALTER TABLE latihan ADD COLUMN ritual INTEGER').run(); } catch (e) {}
   }
+  // users.wa (nomor WA ketua regu)
+  if (!(await kolomAda(DB, 'users', 'wa'))) {
+    try { await DB.prepare('ALTER TABLE users ADD COLUMN wa TEXT').run(); } catch (e) {}
+  }
   // posisi & kejadian: sesi_id, mode
   for (const t of ['posisi', 'kejadian']) {
     if (!(await kolomAda(DB, t, 'sesi_id'))) { try { await DB.prepare(`ALTER TABLE ${t} ADD COLUMN sesi_id TEXT`).run(); } catch (e) {} }
@@ -141,7 +145,7 @@ async function migrasi(DB) {
 
 async function skema(DB) {
   await DB.prepare(`CREATE TABLE IF NOT EXISTS jamaah (id TEXT PRIMARY KEY, nama TEXT NOT NULL, paspor TEXT, hp TEXT, umur INTEGER, regu TEXT, hotel TEXT, punya_hp INTEGER DEFAULT 1, beacon_id TEXT, catatan TEXT, foto TEXT, tahap INTEGER DEFAULT 1, latihan_token TEXT)`).run();
-  await DB.prepare(`CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, sandi TEXT, sandi_hash TEXT, salt TEXT, nama TEXT DEFAULT '', peran TEXT NOT NULL, regu TEXT DEFAULT '', aktif INTEGER DEFAULT 1)`).run();
+  await DB.prepare(`CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, sandi TEXT, sandi_hash TEXT, salt TEXT, nama TEXT DEFAULT '', peran TEXT NOT NULL, regu TEXT DEFAULT '', wa TEXT DEFAULT '', aktif INTEGER DEFAULT 1)`).run();
   await DB.prepare(`CREATE TABLE IF NOT EXISTS sesi (id TEXT PRIMARY KEY, nama TEXT NOT NULL, mode TEXT NOT NULL, regu TEXT DEFAULT '', waktu TEXT NOT NULL)`).run();
   await DB.prepare(`CREATE TABLE IF NOT EXISTS zona (id TEXT NOT NULL, sesi_id TEXT NOT NULL, mode TEXT NOT NULL, nama TEXT NOT NULL, lat REAL, lng REAL, radius INTEGER, warna TEXT, PRIMARY KEY (sesi_id, id))`).run();
   await DB.prepare(`CREATE TABLE IF NOT EXISTS posisi (id INTEGER PRIMARY KEY AUTOINCREMENT, sesi_id TEXT NOT NULL, mode TEXT NOT NULL, jamaah_id TEXT NOT NULL, lat REAL, lng REAL, akurasi INTEGER, sumber TEXT, waktu TEXT NOT NULL)`).run();
@@ -177,8 +181,8 @@ async function seed(DB) {
     for (let n = 1; n <= 5; n++) akun.push([`u_karu${n}`, `karu${n}`, '123456', `Ketua Regu ${n}`, 'ketua-regu', `Regu ${n} – Wisata Iman`]);
     for (const a of akun) {
       const s = await buatSandi(a[2]); // sandi awal di-hash; kolom legacy sandi dibiarkan kosong
-      await DB.prepare('INSERT INTO users (id, username, sandi, sandi_hash, salt, nama, peran, regu, aktif) VALUES (?,?,?,?,?,?,?,?,1)')
-        .bind(a[0], a[1], '', s.hash, s.salt, a[3], a[4], a[5]).run();
+      await DB.prepare('INSERT INTO users (id, username, sandi, sandi_hash, salt, nama, peran, regu, wa, aktif) VALUES (?,?,?,?,?,?,?,?,?,1)')
+        .bind(a[0], a[1], '', s.hash, s.salt, a[3], a[4], a[5], '').run();
     }
   }
   // tahap 7
@@ -231,6 +235,22 @@ async function seed(DB) {
   for (const m of jjm) {
     await catatPosisiKejadian(DB, 'nyata', 'live', m[0], 21.4265 + (Math.random() - .5) * 0.002, 39.8187 + (Math.random() - .5) * 0.002, 'checkin', 15);
   }
+}
+
+/* cari nomor WA ketua regu (kaRu) dari regu jamaah; fallback ke nomor KaRom/admin */
+async function waKetuaRegu(DB, regu) {
+  const reguT = String(regu || '').trim();
+  let r = null;
+  if (reguT) {
+    r = await DB.prepare("SELECT wa, nama FROM users WHERE peran='ketua-regu' AND regu=? AND wa IS NOT NULL AND wa != '' LIMIT 1").bind(reguT).first();
+  }
+  if (!r || !r.wa) {
+    r = await DB.prepare("SELECT wa, nama FROM users WHERE peran='ketrom' AND wa IS NOT NULL AND wa != '' LIMIT 1").first();
+  }
+  if (!r || !r.wa) {
+    r = await DB.prepare("SELECT wa, nama FROM users WHERE peran='admin' AND wa IS NOT NULL AND wa != '' LIMIT 1").first();
+  }
+  return r ? { wa: r.wa, nama: r.nama } : null;
 }
 
 /* ---------- otorisasi ---------- */
@@ -348,7 +368,8 @@ export default {
       const p = await DB.prepare('SELECT * FROM posisi WHERE jamaah_id=? ORDER BY id DESC LIMIT 1').bind(id).first();
       const zonas = p ? await zona(DB, p.mode, p.sesi_id) : [];
       const zt = p ? zonaTerdekat(zonas, p.lat, p.lng) : null;
-      return j({ ok: true, jamaah: { id: m.id, nama: m.nama, paspor: m.paspor, hp: m.hp, umur: m.umur, regu: m.regu, hotel: m.hotel, punya_hp: !!m.punya_hp, beacon_id: m.beacon_id, catatan: m.catatan, foto: m.foto, zona: zt ? zt.zona : null } });
+      const waK = await waKetuaRegu(DB, m.regu);
+      return j({ ok: true, jamaah: { id: m.id, nama: m.nama, paspor: m.paspor, hp: m.hp, umur: m.umur, regu: m.regu, hotel: m.hotel, punya_hp: !!m.punya_hp, beacon_id: m.beacon_id, catatan: m.catatan, foto: m.foto, zona: zt ? zt.zona : null, waKetua: waK ? waK.wa : '', waKetuaNama: waK ? waK.nama : '' } });
     }
 
     /* ---------- /api/me ---------- */
@@ -517,7 +538,9 @@ export default {
       const sesiId = b.sesiId || (await sesiIdDari(DB, request, mode));
       const lat = Number.isFinite(b.lat) ? b.lat : 21.4265, lng = Number.isFinite(b.lng) ? b.lng : 39.8187;
       const r = await catatPosisiKejadian(DB, mode, sesiId, b.jamaahId, lat, lng, 'checkin', b.akurasi || 25);
-      return j({ ok: true, metode: b.metode || 'manual', ...r });
+      const jm = await DB.prepare('SELECT nama, regu, hp FROM jamaah WHERE id=?').bind(b.jamaahId).first();
+      const waK = await waKetuaRegu(DB, jm ? jm.regu : '');
+      return j({ ok: true, metode: b.metode || 'manual', ...r, jamaah: jm ? jm.nama : '', regu: jm ? jm.regu : '', hpJamaah: jm ? jm.hp : '', waKetua: waK ? waK.wa : '', waKetuaNama: waK ? waK.nama : '' });
     }
     if (path === '/api/sos' && method === 'POST') {
       const b = await request.json().catch(() => ({}));
@@ -526,7 +549,9 @@ export default {
       const sesiId = b.sesiId || (await sesiIdDari(DB, request, mode));
       const lat = Number.isFinite(b.lat) ? b.lat : 21.4265, lng = Number.isFinite(b.lng) ? b.lng : 39.8187;
       const r = await catatPosisiKejadian(DB, mode, sesiId, b.jamaahId, lat, lng, 'sos', 15);
-      return j({ ok: true, ...r });
+      const jm = await DB.prepare('SELECT nama, regu, hp FROM jamaah WHERE id=?').bind(b.jamaahId).first();
+      const waK = await waKetuaRegu(DB, jm ? jm.regu : '');
+      return j({ ok: true, ...r, jamaah: jm ? jm.nama : '', regu: jm ? jm.regu : '', hpJamaah: jm ? jm.hp : '', waKetua: waK ? waK.wa : '', waKetuaNama: waK ? waK.nama : '' });
     }
 
     /* ---------- JAMAAH (tambah/ubah/hapus/impor) ---------- */
@@ -661,7 +686,7 @@ export default {
     if (path === '/api/users' && method === 'GET') {
       if (!USER) return tolak();
       if (USER.peran !== 'admin') return j({ ok: false, error: 'khusus admin' }, 403);
-      const { results } = await DB.prepare('SELECT id, username, nama, peran, regu, aktif, (sandi_hash IS NOT NULL) AS has_hash FROM users ORDER BY peran, username').all();
+      const { results } = await DB.prepare('SELECT id, username, nama, peran, regu, wa, aktif, (sandi_hash IS NOT NULL) AS has_hash FROM users ORDER BY peran, username').all();
       return j({ users: results || [] });
     }
     if (path === '/api/users' && method === 'POST') {
@@ -673,8 +698,8 @@ export default {
       if (ada) return j({ ok: false, error: 'username sudah dipakai' }, 400);
       const id = 'u' + Date.now().toString(36);
       const s = await buatSandi(String(b.sandi));
-      await DB.prepare('INSERT INTO users (id, username, sandi_hash, salt, nama, peran, regu, aktif) VALUES (?,?,?,?,?,?,?,1)')
-        .bind(id, String(b.username).trim(), s.hash, s.salt, b.nama || '', b.peran, (b.peran === 'ketua-regu') ? (b.regu || '') : '').run();
+      await DB.prepare('INSERT INTO users (id, username, sandi_hash, salt, nama, peran, regu, wa, aktif) VALUES (?,?,?,?,?,?,?,?,1)')
+        .bind(id, String(b.username).trim(), s.hash, s.salt, b.nama || '', b.peran, (b.peran === 'ketua-regu') ? (b.regu || '') : '', b.wa || '').run();
       return j({ ok: true, id });
     }
     if (path.startsWith('/api/users/') && method === 'PUT') {
@@ -686,9 +711,10 @@ export default {
       if (!u) return j({ ok: false, error: 'pengguna tidak ditemukan' }, 404);
       const sandi = b.sandi ? String(b.sandi) : '';
       if (sandi) { const s = await buatSandi(sandi); await DB.prepare('UPDATE users SET sandi_hash=?, salt=? WHERE id=?').bind(s.hash, s.salt, id).run(); }
-      await DB.prepare('UPDATE users SET username=?, nama=?, peran=?, regu=?, aktif=? WHERE id=?')
+      await DB.prepare('UPDATE users SET username=?, nama=?, peran=?, regu=?, wa=?, aktif=? WHERE id=?')
         .bind(String(b.username || u.username).trim(), b.nama !== undefined ? b.nama : u.nama,
               b.peran || u.peran, (b.peran || u.peran) === 'ketua-regu' ? (b.regu !== undefined ? b.regu : u.regu) : '',
+              b.wa !== undefined ? b.wa : u.wa,
               b.aktif === undefined ? u.aktif : (b.aktif ? 1 : 0), id).run();
       return j({ ok: true });
     }

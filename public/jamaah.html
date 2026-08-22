@@ -84,14 +84,35 @@ async function init(){
   new QRCode(document.getElementById('qr'), { text: location.href, width: 128, height: 128, correctLevel: QRCode.CorrectLevel.M });
 }
 const validasiGPS = cb => !navigator.geolocation ? cb(21.4225,39.8262) : navigator.geolocation.getCurrentPosition(p=>cb(p.coords.latitude,p.coords.longitude),()=>cb(21.4225,39.8262),{enableHighAccuracy:true,timeout:8000,maximumAge:0});
+function waDigits(t){ const d=String(t||'').replace(/[^0-9]/g,''); if(!d) return ''; if(d.startsWith('0')) return '62'+d.slice(1); if(d.startsWith('62')) return d; if(d.startsWith('8')) return '62'+d; return d; }
 function kirim(path, lat, lng, metode){
   fetch(path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({sesiId:SESI,mode:MODE,jamaahId:id,lat,lng,metode})})
     .then(r=>r.json())
-    .then(d => document.getElementById('hasil').textContent = d.ok ? '✅ Terkirim — ketua regu telah diberi tahu' : '❌ Gagal mengirim')
+    .then(d => {
+      // respons server: posisi tercatat + nomor WA ketua regu
+      const h = document.getElementById('hasil');
+      if(!d.ok){ h.textContent='❌ Gagal mengirim'; return; }
+      const waK = d.waKetua ? waDigits(d.waKetua) : '';
+      const posisi = 'https://maps.google.com/?q='+lat.toFixed(6)+','+lng.toFixed(6);
+      const jam = new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
+      if(metode==='sos'){
+        h.textContent = d.waKetua ? `🆘 SOS terkirim — hubungi ketua regu (${d.waKetuaNama||''})` : '🆘 SOS terkirim — posisi Anda tercatat';
+        if(waK){
+          const teks = encodeURIComponent('🚨 SOS — '+d.jamaah+' ('+(d.regu||'')+'). Saya terpisah dari rombongan! Posisi saya ('+jam+'):\n'+posisi);
+          window.open('https://wa.me/'+waK+'?text='+teks,'_blank');
+        }
+      } else {
+        h.textContent = d.waKetua ? `✅ Check-in terkirim — ${d.waKetuaNama||'ketua regu'} diberi tahu via WA` : '✅ Check-in terkirim — posisi Anda tercatat di dashboard';
+        if(waK){
+          const teks = encodeURIComponent('✅ '+d.jamaah+' ('+(d.regu||'')+') check-in di sini ('+jam+'):\n'+posisi);
+          window.open('https://wa.me/'+waK+'?text='+teks,'_blank');
+        }
+      }
+    })
     .catch(()=>document.getElementById('hasil').textContent='❌ Gagal mengirim');
 }
 function sayaDiSini(){ validasiGPS((lat,lng)=>kirim('/api/checkin',lat,lng,'kartu-jamaah')); }
-function sos(){ validasiGPS((lat,lng)=>kirim('/api/sos',lat,lng)); }
+function sos(){ validasiGPS((lat,lng)=>kirim('/api/sos',lat,lng,'sos')); }
 function kirimPosisiWA(){
   /* OTOMATIS: posisi GPS saat ini + peta, sekali kirim */
   posisiLalu((lat,lng)=>{
