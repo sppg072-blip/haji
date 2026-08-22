@@ -207,6 +207,47 @@ export default {
       return j({ ok: true, sukses, gagal });
     }
 
+    /* ---------- MODE LATIHAN: pusatkan zona di lokasi nyata (uji HP) / kembali ke Makkah ---------- */
+    const ZONA_MAKKAH = [
+      ['z_haram', 'Masjidil Haram', 21.42251, 39.82616, 450, '#B4232A'],
+      ['z_mina', 'Mina (Area Tenda)', 21.41333, 39.89389, 1500, '#12855A'],
+      ['z_arafah', 'Padang Arafah', 21.35486, 39.98413, 2200, '#B48A2F'],
+      ['z_muzd', 'Muzdalifah', 21.38763, 39.94142, 1500, '#4338CA'],
+      ['z_hotel', 'Hotel (Markas Regu)', 21.42650, 39.81870, 250, '#0E7490'],
+    ];
+    if (path === '/api/zone/mode' && request.method === 'POST') {
+      const b = await request.json();
+      if (b && b.mode === 'latihan' && Number.isFinite(b.lat) && Number.isFinite(b.lng)) {
+        const lat = b.lat, lng = b.lng;
+        const dLat = m => m / 111320, dLng = m => m / (111320 * Math.cos(lat * Math.PI / 180));
+        const zonaLatihan = [
+          ['z_hotel', 'Markas (Hotel Simulasi)', lat, lng, 120, '#0E7490'],
+          ['z_haram', 'Masjid Simulasi (250 m utara)', lat + dLat(250), lng, 150, '#B4232A'],
+          ['z_mina', 'Mina Simulasi (700 m timur)', lat, lng + dLng(700), 250, '#12855A'],
+          ['z_arafah', 'Arafah Simulasi (1,2 km selatan)', lat - dLat(1200), lng, 300, '#B48A2F'],
+          ['z_muzd', 'Muzdalifah Simulasi (800 m barat)', lat, lng - dLng(800), 200, '#4338CA'],
+        ];
+        await DB.prepare('DELETE FROM zona').run();
+        for (const z of zonaLatihan) await DB.prepare('INSERT INTO zona VALUES (?,?,?,?,?,?)').bind(...z).run();
+        const ms = await semuaJamaah(DB);
+        for (const m of ms) await catatPosisiKejadian(DB, m.id, lat + (Math.random() - .5) * 0.001, lng + (Math.random() - .5) * 0.001, 'checkin', 20);
+        await DB.prepare('INSERT INTO kejadian (jamaah_id,tipe,zona,keterangan,waktu) VALUES (?,?,?,?,?)')
+          .bind(null, 'checkin', null, 'MODE LATIHAN dimulai - zona dipusatkan di posisi ketua regu', nowISO()).run();
+        return j({ ok: true, mode: 'latihan', pusat: { lat, lng } });
+      }
+      if (b && b.mode === 'makkah') {
+        await DB.prepare('DELETE FROM zona').run();
+        for (const z of ZONA_MAKKAH) await DB.prepare('INSERT INTO zona VALUES (?,?,?,?,?,?)').bind(...z).run();
+        const ms = await semuaJamaah(DB);
+        const hotel = ZONA_MAKKAH[4];
+        for (const m of ms) await catatPosisiKejadian(DB, m.id, hotel[2] + (Math.random() - .5) * 0.002, hotel[3] + (Math.random() - .5) * 0.002, 'checkin', 25);
+        await DB.prepare('INSERT INTO kejadian (jamaah_id,tipe,zona,keterangan,waktu) VALUES (?,?,?,?,?)')
+          .bind(null, 'checkin', null, 'Kembali ke MODE MAKKAH', nowISO()).run();
+        return j({ ok: true, mode: 'makkah' });
+      }
+      return j({ ok: false, error: 'mode tidak dikenal' }, 400);
+    }
+
     /* ---------- reset (demo) ---------- */
     if (path === '/api/reset' && request.method === 'POST') {
       await DB.batch([

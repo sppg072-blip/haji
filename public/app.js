@@ -17,16 +17,19 @@ async function polling() {
 }
 
 function gambarZona() {
-  if (lingkaran.length) return;
+  /* gambar ulang bila kumpulan zona berubah (mode latihan <-> makkah) */
+  const kunci = state.zona.map(z => z.id + z.lat).join('|');
+  if (lingkaran.kunci === kunci) return;
+  lingkaran.forEach(c => c.remove()); lingkaran = [];
   state.zona.forEach(z => {
     const c = L.circle([z.lat, z.lng], { radius: z.radius, color: z.warna, weight: 2, fillOpacity: 0.08 }).addTo(peta);
     c.bindTooltip(z.nama, { permanent: true, direction: 'center', className: 'lbl-zona' });
     lingkaran.push(c);
   });
-  document.getElementById('legenda').innerHTML =
-    '<div><i style="background:#B4232A"></i>Masjidil Haram</div><div><i style="background:#12855A"></i>Mina</div>' +
-    '<div><i style="background:#B48A2F"></i>Arafah</div><div><i style="background:#4338CA"></i>Muzdalifah</div>' +
-    '<div><i style="background:#0E7490"></i>Hotel</div><div style="margin-top:4px">🟢 ber-HP (Fase 2) · 🟡 gelang BLE (Fase 3)</div>';
+  lingkaran.kunci = kunci;
+  const leg = document.getElementById('legenda');
+  leg.innerHTML = state.zona.map(z => `<div><i style="background:${z.warna}"></i>${z.nama}</div>`).join('') +
+    '<div style="margin-top:4px">🟢 ber-HP (Fase 2) · 🟡 gelang BLE (Fase 3)</div>';
 }
 
 const ikonPin = (warna, emoji) => L.divIcon({
@@ -137,3 +140,20 @@ function tabPeta(){ document.body.classList.remove('tampil-panel');
   setTimeout(()=>{ if (peta) peta.invalidateSize(); }, 60); }
 function tabPanel(){ document.body.classList.add('tampil-panel');
   document.getElementById('tabPetaBtn').classList.remove('on'); document.getElementById('tabPanelBtn').classList.add('on'); }
+
+/* ---- MODE LATIHAN: zona dipusatkan di posisi nyata ketua (uji HP) ---- */
+async function modeLatihan(){
+  if(!navigator.geolocation){ toast('Perangkat tidak mendukung lokasi'); return; }
+  if(!confirm('Pindahkan semua zona simulasi ke sekitar posisi Anda sekarang?\n(Butuh izin lokasi browser. Semua jamaah ditempatkan di Markas.)')) return;
+  navigator.geolocation.getCurrentPosition(async p=>{
+    const r=await fetch('/api/zone/mode',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({mode:'latihan',lat:p.coords.latitude,lng:p.coords.longitude})});
+    const d=await r.json();
+    if(d.ok){ polling(); setTimeout(()=>peta.flyTo([p.coords.latitude,p.coords.longitude],15),400); }
+  },()=>toast('Tidak bisa membaca lokasi — izinkan akses lokasi di browser','e'),{enableHighAccuracy:true,timeout:8000});
+}
+async function modeMakkah(){
+  if(!confirm('Kembali ke Mode Makkah (zona ritual asli)?')) return;
+  const r=await fetch('/api/zone/mode',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({mode:'makkah'})});
+  const d=await r.json();
+  if(d.ok){ polling(); setTimeout(()=>peta.flyTo([21.4190,39.8550],12),400); }
+}
