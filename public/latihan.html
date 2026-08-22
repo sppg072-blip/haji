@@ -165,24 +165,33 @@ async function initMe(){
     document.getElementById('namaPeserta').onchange = simpanNama;
     renderDaftar(); muatRiwayat(); return;
   }
-  const r = await fetch('/api/latihan/me?tid='+encodeURIComponent(TID));
-  const d = await r.json();
-  if(!d.ok){
-    document.body.innerHTML = '<div style="max-width:420px;margin:60px auto;background:#fff;border-radius:16px;padding:26px;text-align:center">🔒 <b>tautan latihan tidak valid</b><br><small>Minta pembimbing untuk mengirim ulang link latihan Anda.</small></div>';
-    return;
+  try {
+    const r = await fetch('/api/latihan/me?tid='+encodeURIComponent(TID));
+    const d = await r.json();
+    if(!d.ok){
+      document.body.innerHTML = '<div style="max-width:420px;margin:60px auto;background:#fff;border-radius:16px;padding:26px;text-align:center">🔒 <b>tautan latihan tidak valid</b><br><small>Minta pembimbing untuk mengirim ulang link latihan Anda.</small></div>';
+      return;
+    }
+    JAMAAH = d.jamaah; RECORDS = d.latihan || [];
+    const np = document.getElementById('namaPeserta');
+    np.value = JAMAAH.nama; np.readOnly = true;
+    np.style.background = '#F4F8F5';
+    const idn = document.getElementById('ident');
+    idn.style.display = ''; idn.innerHTML = `👋 Salam kenal, <b>${JAMAAH.nama}</b> — Regu <b>${JAMAAH.regu||'-'}</b>.<br><small>Rutin berlatih dari rumah agar kaki Anda siap menempuh jarak ibadah yang sebenarnya.</small>`;
+    renderDaftar(); muatRiwayat();
+  } catch(e){
+    // gagal memuat identitas (mis. offline/preview). Tetap render daftar biar tombol tetap bisa dipakai.
+    JAMAAH = null;
+    const idn = document.getElementById('ident');
+    idn.style.display = ''; idn.innerHTML = '⚠️ <b>Identitas tidak termuat</b> — periksa koneksi/simpan nama Anda di kotak bawah.<br><small>Daftar latihan tetap bisa dipakai.</small>';
+    document.getElementById('namaPeserta').onchange = simpanNama;
+    renderDaftar(); muatRiwayat();
   }
-  JAMAAH = d.jamaah; RECORDS = d.latihan || [];
-  const np = document.getElementById('namaPeserta');
-  np.value = JAMAAH.nama; np.readOnly = true;
-  np.style.background = '#F4F8F5';
-  const idn = document.getElementById('ident');
-  idn.style.display = ''; idn.innerHTML = `👋 Salam kenal, <b>${JAMAAH.nama}</b> — Regu <b>${JAMAAH.regu||'-'}</b>.<br><small>Rutin berlatih dari rumah agar kaki Anda siap menempuh jarak ibadah yang sebenarnya.</small>`;
-  renderDaftar(); muatRiwayat();
 }
 
 function mulai(i){
   const nm = nama();
-  if(!nm){ alert('Isi dulu nama Anda di kotak paling atas.'); document.getElementById('namaPeserta').focus(); return; }
+  if(!nm){ toast('Isi dulu nama Anda di kotak paling atas', true); document.getElementById('namaPeserta').focus(); return; }
   const L = LATIHAN[i];
   lt = { aktif:true, target:L[2], meter:0, t0:Date.now(), akhir:null, judul:L[0], ritual:i };
   latPts = []; if(latRoute) latRoute.setLatLngs([]);   // reset rute tiap sesi
@@ -192,29 +201,34 @@ function mulai(i){
   if (!navigator.geolocation) { tampilGagal('Perangkat ini TIDAK mendukung GPS. Gunakan HP dengan GPS atau aktifkan mode simulasi.'); return; }
   gpsStatus = 'mencari';
   tampilInfo('📡 <b>Mencari sinyal GPS...</b><br>Izinkan akses lokasi di browser (tombol "Izinkan").<br>Tunggu 5-15 detik di ruang terbuka.');
-  watch = navigator.geolocation.watchPosition(p=>{
-    if(!lt.aktif) return;
-    const c=p.coords; gpsStatus='aktif';
-    if(!latMap) initLatMap(c.latitude,c.longitude);
-    if(lt.akhir){
-      const R=6371000,r=Math.PI/180,dLa=(c.latitude-lt.akhir.lat)*r,dLo=(c.longitude-lt.akhir.lng)*r;
-      const x=Math.sin(dLa/2)**2+Math.cos(lt.akhir.lat*r)*Math.cos(c.latitude*r)*Math.sin(dLo/2)**2;
-      const d=R*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x));
-      const dt=(p.timestamp-lt.akhir.ts)/1000;
-      if(d>=8 && dt>0 && (d/dt)<2.5){ lt.meter+=d; lt.akhir={lat:c.latitude,lng:c.longitude,ts:p.timestamp}; }
-    } else lt.akhir={lat:c.latitude,lng:c.longitude,ts:p.timestamp};
-    updateLatMap(c.latitude,c.longitude);
-    const pct=Math.min(100,Math.round(lt.meter/lt.target*100));
-    document.getElementById('runBar').style.width=pct+'%';
-    tampilInfo(`\u2705 GPS AKTIF (akurasi \u00b1${Math.round(c.accuracy)}m)<br>Telah berjalan <b>${Math.round(lt.meter).toLocaleString('id-ID')} m</b> dari ${lt.target.toLocaleString('id-ID')} m (${pct}%)<br><small>Koordinat: ${c.latitude.toFixed(6)}, ${c.longitude.toFixed(6)}<br>Arah bebas — yang penting kakinya jalan</small>`);
-  }, (err)=>{
-    gpsStatus='gagal'; let pesan='';
-    if(err.code===1) pesan='Akses lokasi DITOLAK. Klik ikon \u{1F510} di address bar \u2192 Izinkan Lokasi \u2192 muat ulang halaman.';
-    else if(err.code===2) pesan='Sinyal GPS tidak tersedia. Pastikan di ruang terbuka, GPS/Location Services aktif.';
-    else if(err.code===3) pesan='Waktu tunggu GPS habis. Coba lagi di ruang terbuka, atau gunakan mode simulasi.';
-    else pesan='GPS gagal: '+err.message;
-    tampilGagal(pesan);
-  }, {enableHighAccuracy:true, maximumAge:1000, timeout:20000});
+  try {
+    watch = navigator.geolocation.watchPosition(p=>{
+      if(!lt.aktif) return;
+      const c=p.coords; gpsStatus='aktif';
+      if(!latMap) initLatMap(c.latitude,c.longitude);
+      if(lt.akhir){
+        const R=6371000,r=Math.PI/180,dLa=(c.latitude-lt.akhir.lat)*r,dLo=(c.longitude-lt.akhir.lng)*r;
+        const x=Math.sin(dLa/2)**2+Math.cos(lt.akhir.lat*r)*Math.cos(c.latitude*r)*Math.sin(dLo/2)**2;
+        const d=R*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x));
+        const dt=(p.timestamp-lt.akhir.ts)/1000;
+        if(d>=8 && dt>0 && (d/dt)<2.5){ lt.meter+=d; lt.akhir={lat:c.latitude,lng:c.longitude,ts:p.timestamp}; }
+      } else lt.akhir={lat:c.latitude,lng:c.longitude,ts:p.timestamp};
+      updateLatMap(c.latitude,c.longitude);
+      const pct=Math.min(100,Math.round(lt.meter/lt.target*100));
+      document.getElementById('runBar').style.width=pct+'%';
+      tampilInfo(`\u2705 GPS AKTIF (akurasi \u00b1${Math.round(c.accuracy)}m)<br>Telah berjalan <b>${Math.round(lt.meter).toLocaleString('id-ID')} m</b> dari ${lt.target.toLocaleString('id-ID')} m (${pct}%)<br><small>Koordinat: ${c.latitude.toFixed(6)}, ${c.longitude.toFixed(6)}<br>Arah bebas — yang penting kakinya jalan</small>`);
+    }, (err)=>{
+      gpsStatus='gagal'; let pesan='';
+      if(err.code===1) pesan='Akses lokasi DITOLAK. Klik ikon \u{1F510} di address bar \u2192 Izinkan Lokasi \u2192 muat ulang halaman.';
+      else if(err.code===2) pesan='Sinyal GPS tidak tersedia. Pastikan di ruang terbuka, GPS/Location Services aktif.';
+      else if(err.code===3) pesan='Waktu tunggu GPS habis. Coba lagi di ruang terbuka, atau gunakan mode simulasi.';
+      else pesan='GPS gagal: '+err.message;
+      tampilGagal(pesan);
+    }, {enableHighAccuracy:true, maximumAge:1000, timeout:20000});
+  } catch(e){
+    gpsStatus='gagal';
+    tampilGagal('Terjadi kesalahan saat meminta lokasi: '+e.message);
+  }
 }
 
 function tampilInfo(html){ document.getElementById('runInfo').innerHTML = html; }
