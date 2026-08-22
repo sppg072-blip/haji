@@ -212,9 +212,9 @@ function menuItems() {
     if (isInd) items.push({ v: 'simulasi', l: '🥾 Setup Simulasi' });
     if (isInd) items.push({ l: '🥾 Latihan Mandiri', href: 'latihan.html' });
     if (isInd && p === 'admin') items.push({ l: '🧪 Simulator', href: 'sim.html' });     // Simulator hanya admin
-    if (bolehKal) items.push({ l: '🎯 Kalibrasi Titik', act: 'bukaKal()' });
+    if (bolehKal) { items.push({ l: '🎯 Kalibrasi Titik', act: 'bukaKal()' }); items.push({ l: '📋 Riwayat Kalibrasi', act: 'bukaKalLog()' }); }
   } else {
-    if (bolehKal) { items.push({ l: '🎯 Kalibrasi Titik', act: 'bukaKal()' }); items.push({ l: '🔁 Reset Zona Lokasi', act: 'resetZona()' }); }
+    if (bolehKal) { items.push({ l: '🎯 Kalibrasi Titik', act: 'bukaKal()' }); items.push({ l: '📋 Riwayat Kalibrasi', act: 'bukaKalLog()' }); items.push({ l: '🔁 Reset Zona Lokasi', act: 'resetZona()' }); }
     items.push({ l: '🖨️ Kartu Massal', href: 'kartu-semua.html' });
   }
   return items;
@@ -280,7 +280,7 @@ function initPeta() {
     const lat = e.latlng.lat, lng = e.latlng.lng;
     kalPilih = null;
     document.getElementById('peta').style.cursor = '';
-    kirimKalKe(lat, lng);
+    kirimKalKe(lat, lng, 'peta');
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') kalPilihBatal(); });
 }
@@ -291,7 +291,11 @@ function gambarZona() {
   lingkaran.forEach(c => c.remove()); lingkaran = [];
   state.zona.forEach(z => {
     const c = L.circle([z.lat, z.lng], { radius: z.radius, color: z.warna, weight: 2, fillOpacity: 0.08 }).addTo(peta);
-    c.bindTooltip(z.nama, { permanent: true, direction: 'center', className: 'lbl-zona' }); lingkaran.push(c);
+    try { const el = c.getElement(); if (el) el.setAttribute('pointer-events', 'visiblePainted'); } catch(e) {}
+    c.bindTooltip(z.nama, { permanent: true, direction: 'center', className: 'lbl-zona', interactive: false });
+    try { const tt = c.getTooltip && c.getTooltip().getElement(); if (tt) tt.style.pointerEvents = 'none'; } catch(e) {}
+    pasangSeretZona(c, z);   // zona bisa diseret utk dipindah (Admin/KaRom)
+    lingkaran.push(c);
   });
   lingkaran.kunci = kunci;
   // zona berubah (dibuat/dikalibrasi/di-reset) -> otomatis bingkai ke zona,
@@ -305,6 +309,34 @@ function gambarZona() {
   if (leg) leg.innerHTML = state.zona.map(z => `<div><i style="background:${z.warna}"></i>${esc(z.nama)}</div>`).join('') +
     '<div style="margin-top:4px">🟢 ber-HP · 🟡 gelang BLE</div>';
 }
+/* Zona (lingkaran) bisa DISERET di peta lalu diturunkan untuk dipindah.
+   Hanya Admin/KaRom (otorisasi server juga mengecek). Semua perpindahan tercatat
+   di riwayat kalibrasi dengan sumber 'seret'. */
+function pasangSeretZona(c, z) {
+  if (!bolehKal()) return;
+  try { const el = c.getElement(); el.style.cursor = 'move'; el.setAttribute('pointer-events', 'visiblePainted'); } catch(e) {}
+  c.on('mousedown', e => {
+    if (kalPilih) return;                       // sedang mode pilih-titik: jangan seret
+    L.DomEvent.preventDefault(e.originalEvent);
+    peta.dragging.disable();
+    const geser = ev => c.setLatLng(ev.latlng);
+    const lepas = async ev => {
+      peta.off('mousemove', geser); peta.off('mouseup', lepas);
+      peta.dragging.enable();
+      const lat = ev.latlng.lat, lng = ev.latlng.lng;
+      if (!Number.isFinite(lat) || !Number.isFinite(lng) || (Math.abs(lat - z.lat) < 1e-7 && Math.abs(lng - z.lng) < 1e-7)) return;
+      if (!confirm(`Pindahkan "${z.nama}" ke ${lat.toFixed(5)}, ${lng.toFixed(5)}?`)) {
+        c.setLatLng([z.lat, z.lng]);            // batal -> kembalikan posisi semula
+        return;
+      }
+      const r = await api('/api/zone/set', { method:'POST', body: JSON.stringify({ id: z.id, lat, lng, mode:S.wajah, sesiId: state && state.sesiId, sumber:'seret', lokasi:S.lokasi }) });
+      if (r.ok) { toast('✋ ' + (r.zona || z.nama) + ' dipindah (seret)'); polling(); }
+      else { toast('Gagal: ' + (r.error || ''), true); c.setLatLng([z.lat, z.lng]); }
+    };
+    peta.on('mousemove', geser); peta.on('mouseup', lepas);
+  });
+}
+
 const ikonPin = (warna, emoji) => L.divIcon({
   html: `<div style="width:30px;height:30px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:${warna};border:2.5px solid #fff;box-shadow:0 3px 8px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center"><span style="transform:rotate(45deg);font-size:13px">${emoji}</span></div>`,
   className: '', iconSize: [30,30], iconAnchor: [15,30], popupAnchor: [0,-28]
@@ -469,6 +501,7 @@ document.getElementById('dlgOk').onclick = async () => {
 };
 
 /* ---------- KALIBRASI ---------- */
+const bolehKal = () => { const p = S.sesi && S.sesi.peran; return p === 'admin' || p === 'ketrom'; };
 async function bukaKal() {
   if (!state) await polling(true);          // pastikan state termuat (dulu: diam-diam return)
   if (!state) { toast('Data belum termuat — tunggu sebentar lalu coba lagi', true); return; }
@@ -486,16 +519,49 @@ async function bukaKal() {
   sel.innerHTML = state.zona.map(z => `<option value="${encodeURIComponent(z.id)}">${esc(z.nama)}</option>`).join('');
   document.getElementById('kalJudul').textContent = (S.wajah === 'latihan' ? '🎯 Kalibrasi Titik Ritual (Simulasi)' : '🎯 Kalibrasi Titik Nyata (Tracking ' + (S.lokasi === 'indonesia' ? 'Indonesia' : 'Makkah') + ')');
   document.getElementById('kalNama').value = ''; document.getElementById('kalRadius').value = '';
+  document.getElementById('kalLat').value = ''; document.getElementById('kalLng').value = '';
   document.getElementById('dlgKal').showModal();
 }
-/* Kirim kalibrasi ke server (dipakai oleh GPS maupun klik peta) */
-async function kirimKalKe(lat, lng) {
+/* Kirim kalibrasi ke server — dipakai GPS, klik peta, koordinat manual.
+   sumber: 'gps' | 'peta' | 'koordinat' (tercatat di riwayat kalibrasi). */
+async function kirimKalKe(lat, lng, sumber) {
   if (!peta) return;
   const id = decodeURIComponent(document.getElementById('kalZona').value);
   if (!id || !Number.isFinite(lat) || !Number.isFinite(lng)) return;
-  const r = await api('/api/zone/set', { method:'POST', body: JSON.stringify({ id, nama: document.getElementById('kalNama').value, radius: Number(document.getElementById('kalRadius').value) || undefined, lat, lng, mode:S.wajah, sesiId: state && state.sesiId }) });
+  const r = await api('/api/zone/set', { method:'POST', body: JSON.stringify({ id, nama: document.getElementById('kalNama').value, radius: Number(document.getElementById('kalRadius').value) || undefined, lat, lng, mode:S.wajah, sesiId: state && state.sesiId, sumber, lokasi: S.lokasi }) });
   document.getElementById('dlgKal').close();
-  if (r.ok) { polling(); toast('🎯 ' + r.zona + ' dikalibrasi'); } else toast('Gagal: ' + (r.error || ''), true);
+  if (r.ok) { polling(); toast('🎯 ' + r.zona + ' dikalibrasi (' + (sumber || 'manual') + ')'); } else toast('Gagal: ' + (r.error || ''), true);
+}
+/* Kalibrasi dgn koordinat manual (diketik) */
+async function pakaiKoordinat() {
+  const lat = parseFloat(document.getElementById('kalLat').value);
+  const lng = parseFloat(document.getElementById('kalLng').value);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+    toast('Koordinat tidak valid — contoh: -6.9932 , 110.4203', true); return;
+  }
+  await kirimKalKe(lat, lng, 'koordinat');
+}
+/* ---------- RIWAYAT KALIBRASI ---------- */
+async function muatKalLog() {
+  const el = document.getElementById('kalLogList');
+  el.innerHTML = '<div style="color:var(--abu)">Memuat…</div>';
+  const d = await api('/api/kalibrasi?lokasi=' + S.lokasi);
+  if (!d.ok) { el.innerHTML = '<div style="color:var(--merah)">⚠️ ' + esc(d.error || 'gagal') + '</div>'; return; }
+  const ikon = { gps: '📡', peta: '📍', seret: '✋', koordinat: '📌', reset: '🔁', auto: '⚙️', manual: '✏️' };
+  el.innerHTML = (d.riwayat || []).map(k => `
+    <div style="border:1px solid var(--garis);border-left:4px solid var(--hijau);border-radius:9px;padding:7px 10px;background:#fff">
+      <b>${ikon[k.sumber] || '✏️'} ${esc(k.zona_nama || k.zona_id || 'zona')} <small style="color:var(--abu)">(${esc(k.sumber)})</small></b>
+      <small style="color:var(--abu);display:block;margin-top:2px">
+        ${new Date(k.waktu).toLocaleString('id-ID')} · oleh <b>${esc(k.oleh || '—')}</b> · ${k.mode === 'latihan' ? '🥾 Simulasi' : '🕋 Tracking'}<br>
+        📌 ${Number.isFinite(k.lat) ? k.lat.toFixed(5) + ', ' + k.lng.toFixed(5) : '—'}${k.radius ? ' · r=' + k.radius + ' m' : ''}
+      </small>
+    </div>`).join('') || '<div style="color:var(--abu)">Belum ada rekaman kalibrasi untuk lokasi ini.</div>';
+}
+function bukaKalLog() {
+  document.getElementById('kalLogLok').textContent = S.lokasi === 'indonesia' ? '🇮🇩 Indonesia' : '🕋 Makkah';
+  muatKalLog();
+  try { document.getElementById('dlgKal').close(); } catch(e) {}
+  requestAnimationFrame(() => document.getElementById('dlgKalLog').showModal());
 }
 async function kirimKal() {
   if (!peta) return;
@@ -508,7 +574,7 @@ async function kirimKal() {
     return;
   }
   gambarPosisiSaya(pos.lat, pos.lng, pos.akurasi);
-  await kirimKalKe(pos.lat, pos.lng);
+  await kirimKalKe(pos.lat, pos.lng, 'gps');
 }
 /* Kalibrasi manual: klik lokasi di peta (berguna saat GPS tidak tersedia, mis. di laptop) */
 let kalPilih = null;

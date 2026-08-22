@@ -335,11 +335,30 @@ tr:hover td{background:#F6FAF7}
   <label>Titik</label><select id="kalZona"></select>
   <label>Nama (opsional)</label><input id="kalNama" placeholder="nama baru bila perlu">
   <label>Radius (meter, opsional)</label><input id="kalRadius" type="number" placeholder="mis. 300">
-  <p style="font-size:10.5px;color:var(--abu);margin:2px 0 8px">Gunakan GPS (HP), atau pilih lokasi secara manual dengan mengklik peta — berguna di laptop / saat GPS tidak terbaca.</p>
+  <label>Koordinat manual (opsional)</label>
+  <div class="kolom2">
+    <input id="kalLat" type="number" step="any" placeholder="Lintang, mis. -6.9932">
+    <input id="kalLng" type="number" step="any" placeholder="Bujur, mis. 110.4203">
+  </div>
   <div class="baris-tombol" style="justify-content:flex-end;margin-top:8px">
     <button class="btn b-abu" onclick="dlgKal.close()">Batal</button>
-    <button class="btn b2" onclick="kalPilihPeta()">📍 Pilih di Peta</button>
-    <button class="btn b1" id="kalBtnGps" onclick="kirimKal()">📡 Gunakan Posisi Saya</button>
+    <button class="btn b2" onclick="bukaKalLog()">📋 Riwayat</button>
+  </div>
+  <div class="baris-tombol" style="justify-content:stretch;margin-top:6px">
+    <button class="btn b2" style="flex:1" onclick="kalPilihPeta()">📍 Pilih di Peta</button>
+    <button class="btn b2" style="flex:1" onclick="pakaiKoordinat()">📌 Pakai Koordinat</button>
+  </div>
+  <button class="btn b1" style="width:100%;margin-top:6px" id="kalBtnGps" onclick="kirimKal()">📡 Gunakan Posisi Saya (GPS)</button>
+  <p style="font-size:10.5px;color:var(--abu);margin:8px 0 0;line-height:1.6">4 cara kalibrasi: <b>seret lingkaran zona</b> langsung di peta, <b>klik peta</b>, <b>koordinat manual</b>, atau <b>GPS</b>. Semua tercatat di 📋 Riwayat.</p>
+</dialog>
+
+<dialog id="dlgKalLog">
+  <h3 style="color:var(--hijau);margin-bottom:4px">📋 Riwayat Kalibrasi Titik</h3>
+  <p style="font-size:11px;color:var(--abu);margin-bottom:8px">Rekaman penempatan/kalibrasi zona — <span id="kalLogLok">—</span>. Terbaru di atas.</p>
+  <div id="kalLogList" style="max-height:400px;overflow:auto;font-size:11.5px;line-height:1.7;display:flex;flex-direction:column;gap:6px"></div>
+  <div class="baris-tombol" style="justify-content:flex-end;margin-top:10px">
+    <button class="btn b2" onclick="muatKalLog()">🔄 Segarkan</button>
+    <button class="btn b-abu" onclick="dlgKalLog.close()">Tutup</button>
   </div>
 </dialog>
 

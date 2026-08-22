@@ -192,6 +192,7 @@ async function skema(DB) {
   await DB.prepare(`CREATE TABLE IF NOT EXISTS tahap (urutan INTEGER PRIMARY KEY, nama TEXT NOT NULL, zona_id TEXT NOT NULL)`).run();
   await DB.prepare(`CREATE TABLE IF NOT EXISTS latihan (id INTEGER PRIMARY KEY AUTOINCREMENT, sesi_id TEXT, mode TEXT DEFAULT 'latihan', jamaah_id TEXT, nama TEXT, ritual INTEGER, target_m INTEGER, jarak_m REAL, durasi_s INTEGER, selesai INTEGER DEFAULT 0, waktu TEXT NOT NULL)`).run();
   await DB.prepare(`CREATE TABLE IF NOT EXISTS token (token TEXT PRIMARY KEY, user_id TEXT NOT NULL, waktu TEXT NOT NULL, expires TEXT NOT NULL)`).run();
+  await DB.prepare(`CREATE TABLE IF NOT EXISTS kalibrasi (id INTEGER PRIMARY KEY AUTOINCREMENT, waktu TEXT NOT NULL, lokasi TEXT, mode TEXT, sesi_id TEXT, zona_id TEXT, zona_nama TEXT, lat REAL, lng REAL, radius INTEGER, sumber TEXT, oleh TEXT)`).run();
   await DB.prepare('CREATE INDEX IF NOT EXISTS idx_posisi ON posisi(jamaah_id, id DESC)').run();
   await DB.prepare('CREATE INDEX IF NOT EXISTS idx_kejadian ON kejadian(id DESC)').run();
   await DB.prepare('CREATE INDEX IF NOT EXISTS idx_zona_mode ON zona(sesi_id, mode)').run();
@@ -214,6 +215,14 @@ async function posisiAwalJamaah(DB, mode, sesiId, lat, lng, radiusM, paksa) {
       lat + (Math.random() - .5) * 2 * rDeg, lng + (Math.random() - .5) * 2 * rDeg, 'checkin', 15);
   }
   return (results || []).length;
+}
+
+/* Catat riwayat kalibrasi/penempatan zona (rekaman audit utk Makkah & Indonesia). */
+async function catatKalibrasi(DB, o) {
+  try {
+    await DB.prepare('INSERT INTO kalibrasi (waktu, lokasi, mode, sesi_id, zona_id, zona_nama, lat, lng, radius, sumber, oleh) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
+      .bind(nowISO(), o.lokasi || 'makkah', o.mode || 'nyata', o.sesiId || '', o.zonaId || null, o.zonaNama || '', Number.isFinite(o.lat) ? o.lat : null, Number.isFinite(o.lng) ? o.lng : null, o.radius || null, o.sumber || 'manual', o.oleh || '').run();
+  } catch (e) { console.error('catat kalibrasi gagal:', e && e.message); }
 }
 
 const ZONA_MAKKAH = [
@@ -572,6 +581,7 @@ async function tangani(request, env) {
         .bind(z[0], sesiId, 'latihan', z[1], z[2], z[3], z[4], z[5]).run();
       // posisi awal jamaah: check-in di Markas/Hotel agar dashboard & peta tidak kosong
       await posisiAwalJamaah(DB, 'latihan', sesiId, lat, lng, 60);
+      await catatKalibrasi(DB, { lokasi: b.lokasi === 'makkah' ? 'makkah' : 'indonesia', mode: 'latihan', sesiId, zonaNama: 'SEMUA ZONA SIMULASI — proporsional di posisi', lat, lng, sumber: 'auto', oleh: USER.username });
       return j({ ok: true, mode: 'latihan', sesiId, pusat: { lat, lng } });
     }
 
@@ -585,6 +595,7 @@ async function tangani(request, env) {
         .bind(z[0], sesiId, 'nyata', z[1], z[2], z[3], z[4], z[5]).run();
       await DB.prepare('INSERT INTO kejadian (sesi_id, mode, jamaah_id, tipe, zona, keterangan, waktu) VALUES (?,?,?,?,?,?,?)')
         .bind(sesiId, 'nyata', null, 'checkin', null, 'Zona direset ke koordinat asli Makkah', nowISO()).run();
+      await catatKalibrasi(DB, { lokasi: 'makkah', mode: 'nyata', sesiId, zonaNama: 'SEMUA ZONA — koordinat asli Makkah', lat: 21.42251, lng: 39.82616, sumber: 'reset', oleh: USER.username });
       // pastikan jamaah punya posisi awal (diisi hanya bila belum ada)
       await posisiAwalJamaah(DB, 'nyata', 'live', 21.4265, 39.8187, 250);
       return j({ ok: true, mode: 'nyata', sesiId });
@@ -616,6 +627,7 @@ async function tangani(request, env) {
           .bind(z[0], 'live', 'nyata', z[1], z[2], z[3], z[4], z[5]).run();
         // pastikan jamaah punya posisi awal di Hotel Makkah (diisi hanya bila belum ada)
         await posisiAwalJamaah(DB, 'nyata', 'live', 21.4265, 39.8187, 250);
+        await catatKalibrasi(DB, { lokasi: 'makkah', mode: 'nyata', sesiId: 'live', zonaNama: 'SEMUA ZONA — koordinat asli Makkah', lat: 21.42251, lng: 39.82616, sumber: 'reset', oleh: USER.username });
         return j({ ok: true, mode: 'nyata', lokasi, sesiId: 'live', pusat: { lat: 21.42251, lng: 39.82616 } });
       }
       // Tracking di Indonesia: sesi nyata 'live-ind' + zona proporsional di posisi
@@ -637,7 +649,19 @@ async function tangani(request, env) {
         .bind(z[0], sesiId, 'nyata', z[1], z[2], z[3], z[4], z[5]).run();
       // posisi awal jamaah: check-in di Markas/Hotel (paksa -> ikut lokasi baru)
       await posisiAwalJamaah(DB, 'nyata', sesiId, lat, lng, 80, true);
+      await catatKalibrasi(DB, { lokasi: 'indonesia', mode: 'nyata', sesiId, zonaNama: 'SEMUA ZONA — proporsional di posisi baru', lat, lng, sumber: 'reset', oleh: USER.username });
       return j({ ok: true, mode: 'nyata', lokasi, sesiId, pusat: { lat, lng } });
+    }
+
+    /* ---------- RIWAYAT KALIBRASI (rekaman titik Makkah & Indonesia) ---------- */
+    if (path === '/api/kalibrasi' && method === 'GET') {
+      if (!USER) return tolak();
+      if (!['admin', 'ketrom', 'ketua-regu'].includes(USER.peran)) return j({ ok: false, error: 'tidak diizinkan' }, 403);
+      const lk = lokasiDari(request);
+      const u = new URL(request.url);
+      const limit = Math.min(Number(u.searchParams.get('limit')) || 60, 200);
+      const { results } = await DB.prepare('SELECT * FROM kalibrasi WHERE lokasi=? ORDER BY id DESC LIMIT ?').bind(lk, limit).all();
+      return j({ ok: true, lokasi: lk, riwayat: results || [] });
     }
 
     /* ---------- Kalibrasi titik kunci (pindahkan zona ke koordinat nyata) ---------- */
@@ -655,6 +679,8 @@ async function tangani(request, env) {
       await DB.prepare('UPDATE zona SET nama=?, lat=?, lng=?, radius=? WHERE id=?').bind(nama, b.lat, b.lng, radius, b.id).run();
       await DB.prepare('INSERT INTO kejadian (sesi_id, mode, jamaah_id, tipe, zona, keterangan, waktu) VALUES (?,?,?,?,?,?,?)')
         .bind(sesiId, mode, null, 'checkin', nama, `Titik kunci '${nama}' dikalibrasi ke posisi aktual`, nowISO()).run();
+      // rekaman kalibrasi (audit): siapa, kapan, ke mana, dengan cara apa (GPS/peta/seret/koordinat)
+      await catatKalibrasi(DB, { lokasi: b.lokasi || lokasiDari(request), mode, sesiId, zonaId: z.id, zonaNama: nama, lat: b.lat, lng: b.lng, radius, sumber: b.sumber || 'manual', oleh: USER.username });
       return j({ ok: true, zona: nama });
     }
 
