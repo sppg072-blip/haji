@@ -2,13 +2,15 @@
    Simulasi (latihan) & Tracking (kenyataan), role-aware, auth token. */
 let peta = null, marker = {}, lingkaran = [], state = null, simTimer = null, dlgMode = '';
 
-const LS = { sesi: 'tbk_sesi', tok: 'tbk_tok', wajah: 'tbk_wajah', sesiLatihan: 'tbk_sesi_latihan' };
+const LS = { sesi: 'tbk_sesi', tok: 'tbk_tok', wajah: 'tbk_wajah', lokasi: 'tbk_lokasi', sesiLatihan: 'tbk_sesi_latihan' };
 const S = {
   get sesi(){ try { return JSON.parse(localStorage.getItem(LS.sesi) || 'null'); } catch(e){ return null; } },
   set sesi(v){ v ? localStorage.setItem(LS.sesi, JSON.stringify(v)) : localStorage.removeItem(LS.sesi); },
   get tok(){ return localStorage.getItem(LS.tok) || ''; },
   get wajah(){ return localStorage.getItem(LS.wajah) || 'nyata'; },
   set wajah(v){ localStorage.setItem(LS.wajah, v); },
+  get lokasi(){ return localStorage.getItem(LS.lokasi) || 'makkah'; },
+  set lokasi(v){ localStorage.setItem(LS.lokasi, v); },
   get sesiLatihan(){ return localStorage.getItem(LS.sesiLatihan) || ''; },
   set sesiLatihan(v){ v ? localStorage.setItem(LS.sesiLatihan, v) : localStorage.removeItem(LS.sesiLatihan); }
 };
@@ -61,16 +63,45 @@ function initApp() {
   document.getElementById('wajahToggle').style.display = '';
   document.getElementById('topbar').style.display = '';
   document.querySelector('#loginOv').style.display = 'none';
-  pilihWajah(S.wajah, true);
-  cekMode();
-  renderNav();
-  muatSesiLatihan();
+  // pilih lokasi dulu (Makkah / Indonesia), lalu pilih mode
+  document.getElementById('lokasiOv').style.display = 'flex';
+}
+
+/* ---------- LOKASI (Makkah / Indonesia) ---------- */
+/* Pilih lokasi; kalau Tracking & Indonesia, minta posisi untuk set zona default. */
+async function pilihLokasi(l) {
+  S.lokasi = l;
+  document.getElementById('lokasiOv').style.display = 'none';
+  // Jika Tracking di Indonesia & belum ada zona, tawarkan set zona proporsional
+  if (l === 'indonesia' && S.wajah === 'nyata') { await setZonaLokasi(); }
+  if (!S.wajah) { document.getElementById('modeOv').style.display = 'flex'; return; }  // masih perlu pilih mode
+  polling(true); renderNav();
+}
+/* Set zona default sesuai lokasi (Indonesia = posisi Anda; Makkah = koordinat asli). */
+async function setZonaLokasi() {
+  const l = S.lokasi;
+  if (l === 'makkah') {
+    const r = await api('/api/zone/track', { method:'POST', body: JSON.stringify({ lokasi:'makkah' }) });
+    if (r.ok) { toast('🕋 Zona Tracking = koordinat Makkah'); polling(); }
+    else toast('Gagal set zona Makkah: '+(r.error||''), true);
+    return;
+  }
+  // Indonesia: perlu posisi GPS untuk meletakkan zona proporsional
+  if (!navigator.geolocation) { toast('Perangkat tidak mendukung lokasi, zona Indonesia manual via Kalibrasi', true); return; }
+  if (!confirm('Letakkan zona Tracking Indonesia (proporsi jarak asli) di posisi Anda sekarang?')) { toast('Zona Indonesia manual via 🎯 Kalibrasi'); return; }
+  navigator.geolocation.getCurrentPosition(async p => {
+    const r = await api('/api/zone/track', { method:'POST', body: JSON.stringify({ lokasi:'indonesia', lat:p.coords.latitude, lng:p.coords.longitude }) });
+    if (r.ok) { toast('🇮🇩 Zona Tracking Indonesia ditempatkan di posisi Anda'); polling(); if (peta) peta.flyTo([p.coords.latitude,p.coords.longitude],13); }
+    else toast('Gagal: '+(r.error||''), true);
+  }, () => toast('Tidak bisa membaca lokasi — set zona manual via 🎯 Kalibrasi', true), { enableHighAccuracy:true, timeout:10000 });
 }
 
 /* ---------- WAJAH ---------- */
 function pilihWajah(w, silent) {
   S.wajah = w;
   document.getElementById('modeOv').style.display = 'none';
+  // kalau baru pilih mode & lokasi indonesia & tracking, set zona
+  if (!silent && w === 'nyata' && S.lokasi === 'indonesia') setZonaLokasi();
   document.getElementById('wSim').classList.toggle('on', w === 'latihan');
   document.getElementById('wNyata').classList.toggle('on', w === 'nyata');
   // tag wajah di dashboard
@@ -85,11 +116,23 @@ function pilihWajah(w, silent) {
 function cekMode() {
   if (!S.wajah) document.getElementById('modeOv').style.display = 'flex';
 }
-async function resetMakkah() {
-  if (!confirm('Kembalikan zona ke koordinat asli Makkah (Hotel, Masjidil Haram, Mina, Arafah, Muzdalifah)?\nIni MENGHAPUS hasil kalibrasi sebelumnya di mode Tracking.')) return;
-  const r = await api('/api/zone/makkah', { method: 'POST' });
-  if (r.ok) { toast('🔄 Zona direset ke koordinat Makkah'); polling(); }
-  else toast('Gagal: ' + (r.error || ''), true);
+function gantiLokasi() { document.getElementById('lokasiOv').style.display = 'flex'; }
+/* Reset zona sesuai lokasi terpilih (Makkah = koordinat asli; Indonesia = posisi Anda). */
+async function resetZona() {
+  const l = S.lokasi;
+  if (l === 'makkah') {
+    if (!confirm('Kembalikan zona Tracking ke koordinat asli Makkah (Hotel, Masjidil Haram, Mina, Arafah, Muzdalifah)?\nIni menghapus hasil kalibrasi sebelumnya di mode Tracking.')) return;
+    const r = await api('/api/zone/track', { method:'POST', body: JSON.stringify({ lokasi:'makkah' }) });
+    if (r.ok) { toast('🔄 Zona Tracking direset ke koordinat Makkah'); polling(); } else toast('Gagal: '+(r.error||''), true);
+    return;
+  }
+  if (!confirm('Kembalikan zona Tracking Indonesia ke posisi Anda saat ini (proporsi jarak asli)?\nIni menghapus hasil kalibrasi sebelumnya di mode Tracking Indonesia.')) return;
+  if (!navigator.geolocation) { toast('Perangkat tidak mendukung lokasi', true); return; }
+  navigator.geolocation.getCurrentPosition(async p => {
+    const r = await api('/api/zone/track', { method:'POST', body: JSON.stringify({ lokasi:'indonesia', lat:p.coords.latitude, lng:p.coords.longitude }) });
+    if (r.ok) { toast('🔄 Zona Tracking Indonesia direset ke posisi Anda'); polling(); if (peta) peta.flyTo([p.coords.latitude,p.coords.longitude],13); }
+    else toast('Gagal: '+(r.error||''), true);
+  }, () => toast('Tidak bisa membaca lokasi', true), { enableHighAccuracy:true, timeout:10000 });
 }
 
 /* ---------- NAV (role-aware) ---------- */
@@ -103,13 +146,15 @@ function menuItems() {
   if (p === 'admin') items.push({ v: 'pengguna', l: '👥 Pengguna' });
   if (p === 'admin' || p === 'ketrom' || p === 'ketua-regu') items.push({ v: 'progres', l: '📊 Progres Latihan' });
   const bolehKal = (p === 'admin' || p === 'ketrom');   // kalibrasi & reset hanya admin/karom
+  // tombol ganti lokasi (selalu)
+  items.push({ l: '📍 Ganti Lokasi (' + (S.lokasi === 'indonesia' ? '🇮🇩 Indonesia' : '🕋 Makkah') + ')', act: 'gantiLokasi()' });
   if (w === 'latihan') {
     items.push({ v: 'simulasi', l: '🥾 Setup Simulasi' });
     items.push({ l: '🥾 Latihan Mandiri', href: 'latihan.html' });
     items.push({ l: '🧪 Simulator', href: 'sim.html' });
     if (bolehKal) { items.push({ l: '🎯 Kalibrasi Titik', act: 'bukaKal()' }); }
   } else {
-    if (bolehKal) { items.push({ l: '🎯 Kalibrasi Titik', act: 'bukaKal()' }); items.push({ l: '🔄 Reset Koordinat Makkah', act: 'resetMakkah()' }); }
+    if (bolehKal) { items.push({ l: '🎯 Kalibrasi Titik', act: 'bukaKal()' }); items.push({ l: '🔁 Reset Zona Lokasi', act: 'resetZona()' }); }
     items.push({ l: '🖨️ Kartu Massal', href: 'kartu-semua.html' });
   }
   return items;
@@ -141,7 +186,7 @@ function tampilView(v) {
 async function seed() { await fetch('/api/seed', { method: 'POST' }).catch(()=>{}); }
 
 /* ---------- POLLING ---------- */
-const qs = () => '?mode=' + S.wajah + (S.wajah === 'latihan' && S.sesiLatihan ? '&sesi=' + S.sesiLatihan : '');
+const qs = () => '?mode=' + S.wajah + '&lokasi=' + S.lokasi + (S.wajah === 'latihan' && S.sesiLatihan ? '&sesi=' + S.sesiLatihan : '');
 async function polling(fresh) {
   try {
     const d = await api('/api/state' + qs());
@@ -335,9 +380,18 @@ document.getElementById('dlgOk').onclick = async () => {
 /* ---------- KALIBRASI ---------- */
 function bukaKal() {
   if (!state) return;
+  // kalau zona belum ada di mode/lokasi ini, minta set zona dulu
+  if (!state.zona || !state.zona.length) {
+    const l = S.lokasi === 'indonesia' ? 'Indonesia' : 'Makkah';
+    const pesan = S.wajah === 'latihan'
+      ? 'Zona Simulasi belum diletakkan. Buka menu Setup Simulasi → 📡 Letakkan Zona di Posisi Saya, lalu kembali ke sini untuk kalibrasi per titik.'
+      : 'Zona Tracking ' + l + ' belum diletakkan. Klik 🔁 Reset Zona Lokasi (atau tetapkan via posisi Anda), lalu kembali untuk kalibrasi per titik.';
+    toast('⚠️ ' + pesan, true);
+    return;
+  }
   const sel = document.getElementById('kalZona');
   sel.innerHTML = state.zona.map(z => `<option value="${encodeURIComponent(z.id)}">${esc(z.nama)}</option>`).join('');
-  document.getElementById('kalJudul').textContent = S.wajah === 'latihan' ? '🎯 Kalibrasi Titik Ritual (Simulasi)' : '🎯 Kalibrasi Titik Nyata (Tracking)';
+  document.getElementById('kalJudul').textContent = (S.wajah === 'latihan' ? '🎯 Kalibrasi Titik Ritual (Simulasi)' : '🎯 Kalibrasi Titik Nyata (Tracking ' + (S.lokasi === 'indonesia' ? 'Indonesia' : 'Makkah') + ')');
   document.getElementById('kalNama').value = ''; document.getElementById('kalRadius').value = '';
   document.getElementById('dlgKal').showModal();
 }

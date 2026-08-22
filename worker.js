@@ -126,6 +126,10 @@ async function migrasi(DB) {
   if (!(await kolomAda(DB, 'kejadian', 'ditangani'))) {
     try { await DB.prepare('ALTER TABLE kejadian ADD COLUMN ditangani INTEGER DEFAULT 0').run(); } catch (e) {}
   }
+  // sesi.lokasi (makkah | indonesia) — dukung tracking di kedua lokasi
+  if (!(await kolomAda(DB, 'sesi', 'lokasi'))) {
+    try { await DB.prepare('ALTER TABLE sesi ADD COLUMN lokasi TEXT DEFAULT ?').bind('makkah').run(); } catch (e) {}
+  }
   // posisi & kejadian: sesi_id, mode
   for (const t of ['posisi', 'kejadian']) {
     if (!(await kolomAda(DB, t, 'sesi_id'))) { try { await DB.prepare(`ALTER TABLE ${t} ADD COLUMN sesi_id TEXT`).run(); } catch (e) {} }
@@ -156,7 +160,7 @@ async function migrasi(DB) {
 async function skema(DB) {
   await DB.prepare(`CREATE TABLE IF NOT EXISTS jamaah (id TEXT PRIMARY KEY, nama TEXT NOT NULL, paspor TEXT, hp TEXT, umur INTEGER, regu TEXT, hotel TEXT, punya_hp INTEGER DEFAULT 1, punya_gelang INTEGER DEFAULT 0, beacon_id TEXT, catatan TEXT, foto TEXT, tahap INTEGER DEFAULT 1, latihan_token TEXT)`).run();
   await DB.prepare(`CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, sandi TEXT, sandi_hash TEXT, salt TEXT, nama TEXT DEFAULT '', peran TEXT NOT NULL, regu TEXT DEFAULT '', wa TEXT DEFAULT '', aktif INTEGER DEFAULT 1)`).run();
-  await DB.prepare(`CREATE TABLE IF NOT EXISTS sesi (id TEXT PRIMARY KEY, nama TEXT NOT NULL, mode TEXT NOT NULL, regu TEXT DEFAULT '', waktu TEXT NOT NULL)`).run();
+  await DB.prepare(`CREATE TABLE IF NOT EXISTS sesi (id TEXT PRIMARY KEY, nama TEXT NOT NULL, mode TEXT NOT NULL, lokasi TEXT DEFAULT 'makkah', regu TEXT DEFAULT '', waktu TEXT NOT NULL)`).run();
   await DB.prepare(`CREATE TABLE IF NOT EXISTS zona (id TEXT NOT NULL, sesi_id TEXT NOT NULL, mode TEXT NOT NULL, nama TEXT NOT NULL, lat REAL, lng REAL, radius INTEGER, warna TEXT, PRIMARY KEY (sesi_id, id))`).run();
   await DB.prepare(`CREATE TABLE IF NOT EXISTS posisi (id INTEGER PRIMARY KEY AUTOINCREMENT, sesi_id TEXT NOT NULL, mode TEXT NOT NULL, jamaah_id TEXT NOT NULL, lat REAL, lng REAL, akurasi INTEGER, sumber TEXT, waktu TEXT NOT NULL)`).run();
   await DB.prepare(`CREATE TABLE IF NOT EXISTS kejadian (id INTEGER PRIMARY KEY AUTOINCREMENT, sesi_id TEXT NOT NULL, mode TEXT NOT NULL, jamaah_id TEXT, tipe TEXT, zona TEXT, keterangan TEXT, waktu TEXT NOT NULL, ditangani INTEGER DEFAULT 0)`).run();
@@ -293,11 +297,23 @@ function modeDari(req) {
   const u = new URL(req.url);
   return (u.searchParams.get('mode') || req.headers.get('x-mode') || 'nyata');
 }
-async function sesiIdDari(DB, req, mode) {
+function lokasiDari(req) {
+  const u = new URL(req.url);
+  const l = (u.searchParams.get('lokasi') || req.headers.get('x-lokasi') || 'makkah').toLowerCase();
+  return (l === 'indonesia') ? 'indonesia' : 'makkah';
+}
+/* Pilih sesi berdasarkan mode + lokasi (Tracking bisa berjalan di Makkah & Indonesia). */
+async function sesiIdDari(DB, req, mode, lokasi) {
   const u = new URL(req.url);
   const sid = u.searchParams.get('sesi') || '';
   if (sid) return sid;
-  if (mode === 'nyata') return 'live';
+  const lk = (lokasi || lokasiDari(req)) === 'indonesia' ? 'indonesia' : 'makkah';
+  if (mode === 'nyata') {
+    if (lk === 'makkah') return 'live';                      // zona koordinat asli Makkah
+    // Tracking di Indonesia: sesi nyata terbaru ber-lokasi indonesia, atau 'live-ind' default
+    const r = await DB.prepare("SELECT id FROM sesi WHERE mode=? AND lokasi=? ORDER BY waktu DESC LIMIT 1").bind('nyata', 'indonesia').first();
+    return r ? r.id : 'live-ind';
+  }
   // latihan: sesi terbaru
   const r = await DB.prepare('SELECT id FROM sesi WHERE mode=? ORDER BY waktu DESC LIMIT 1').bind('latihan').first();
   return r ? r.id : '';
@@ -392,7 +408,8 @@ export default {
     if (path === '/api/state' && method === 'GET') {
       if (!USER) return tolak();
       const mode = modeDari(request);
-      const sesiId = await sesiIdDari(DB, request, mode);
+      const lokasi = lokasiDari(request);
+      const sesiId = await sesiIdDari(DB, request, mode, lokasi);
       const all = await semuaJamaah(DB, mode, sesiId);
       const ms = scopeJamaah(all, USER);
       const ids = new Set(ms.map(m => m.id));
@@ -439,7 +456,7 @@ export default {
       const latihanTot = {};
       (await DB.prepare('SELECT jamaah_id, SUM(jarak_m) tot, COUNT(*) sesi FROM latihan WHERE sesi_id=? GROUP BY jamaah_id').bind(sesiId).all()).results
         .forEach(r => { latihanTot[r.jamaah_id] = { meter: Math.round(r.tot || 0), sesi: r.sesi }; });
-      return j({ ok: true, mode, sesiId, jamaah: state, zona: zs, kejadian: kej, stat, sosList, zonaJarak, tahapan, latihanTot, anda: { peran: USER.peran, regu: USER.regu || '', nama: USER.nama || USER.username } });
+      return j({ ok: true, mode, lokasi, sesiId, jamaah: state, zona: zs, kejadian: kej, stat, sosList, zonaJarak, tahapan, latihanTot, anda: { peran: USER.peran, regu: USER.regu || '', nama: USER.nama || USER.username } });
     }
 
     /* ---------- Sesi latihan (list + buat) ---------- */
@@ -507,6 +524,39 @@ export default {
       await DB.prepare('INSERT INTO kejadian (sesi_id, mode, jamaah_id, tipe, zona, keterangan, waktu) VALUES (?,?,?,?,?,?,?)')
         .bind(sesiId, 'nyata', null, 'checkin', null, 'Zona direset ke koordinat asli Makkah', nowISO()).run();
       return j({ ok: true, mode: 'nyata', sesiId });
+    }
+
+    /* ---------- Tracking: set zona di lokasi (Indonesia = proporsional, Makkah = koordinat asli) ---------- */
+    if (path === '/api/zone/track' && method === 'POST') {
+      if (!USER) return tolak();
+      if (USER.peran !== 'admin' && USER.peran !== 'ketrom') return j({ ok: false, error: 'khusus Admin / KaRom' }, 403);
+      const b = await request.json().catch(() => ({}));
+      const lokasi = (b.lokasi === 'indonesia') ? 'indonesia' : 'makkah';
+      if (lokasi === 'makkah') {
+        // reset ke koordinat asli Makkah (sesi live)
+        await DB.prepare('DELETE FROM zona WHERE sesi_id=? AND mode=?').bind('live', 'nyata').run();
+        for (const z of ZONA_MAKKAH) await DB.prepare('INSERT INTO zona (id, sesi_id, mode, nama, lat, lng, radius, warna) VALUES (?,?,?,?,?,?,?,?)')
+          .bind(z[0], 'live', 'nyata', z[1], z[2], z[3], z[4], z[5]).run();
+        return j({ ok: true, mode: 'nyata', lokasi, sesiId: 'live', pusat: { lat: 21.42251, lng: 39.82616 } });
+      }
+      // Tracking di Indonesia: sesi nyata 'live-ind' + zona proporsional di posisi
+      if (!Number.isFinite(b.lat) || !Number.isFinite(b.lng)) return j({ ok: false, error: 'butuh koordinat (posisi Anda) bila lokasi=Indonesia' }, 400);
+      const sesiId = 'live-ind';
+      const sAda = await DB.prepare('SELECT id FROM sesi WHERE id=?').bind(sesiId).first();
+      if (!sAda) await DB.prepare('INSERT INTO sesi (id, nama, mode, lokasi, regu, waktu) VALUES (?,?,?,?,?,?)').bind(sesiId, 'Tracking Indonesia', 'nyata', 'indonesia', '', nowISO()).run();
+      else await DB.prepare('UPDATE sesi SET lokasi=?, waktu=? WHERE id=?').bind('indonesia', nowISO(), sesiId).run();
+      await DB.prepare('DELETE FROM zona WHERE sesi_id=? AND mode=?').bind(sesiId, 'nyata').run();
+      const lat = b.lat, lng = b.lng;
+      const zonaTrack = [
+        ['z_hotel', 'Markas / Hotel', lat, lng, 80, '#0E7490'],
+        ['z_haram', 'Masjid (hotel + 2,5 km)', lat + mToLat(2500), lng, 100, '#B4232A'],
+        ['z_mina', 'Mina (hotel + 7 km)', lat + mToLat(7000), lng, 140, '#12855A'],
+        ['z_arafah', 'Arafah (hotel + 9 km)', lat + mToLat(9000), lng + mToLng(2000, lat), 180, '#B48A2F'],
+        ['z_muzd', 'Muzdalifah (hotel + 8 km)', lat + mToLat(8000), lng + mToLng(1500, lat), 150, '#4338CA'],
+      ];
+      for (const z of zonaTrack) await DB.prepare('INSERT INTO zona (id, sesi_id, mode, nama, lat, lng, radius, warna) VALUES (?,?,?,?,?,?,?,?)')
+        .bind(z[0], sesiId, 'nyata', z[1], z[2], z[3], z[4], z[5]).run();
+      return j({ ok: true, mode: 'nyata', lokasi, sesiId, pusat: { lat, lng } });
     }
 
     /* ---------- Kalibrasi titik kunci (pindahkan zona ke koordinat nyata) ---------- */

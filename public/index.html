@@ -99,14 +99,14 @@ tr:hover td{background:#F6FAF7}
 .legenda{position:absolute;bottom:12px;right:12px;background:#fff;padding:8px 10px;border-radius:10px;box-shadow:0 4px 14px rgba(0,0,0,.15);font-size:10.5px;z-index:500;line-height:1.7}
 .legenda i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
 /* mode overlay */
-#modeOv{position:fixed;inset:0;background:rgba(8,26,18,.82);backdrop-filter:blur(6px);z-index:1900;display:flex;align-items:center;justify-content:center;padding:16px}
-#modeOv .box{display:grid;grid-template-columns:1fr 1fr;gap:12px;width:min(640px,94vw)}
+#modeOv,#lokasiOv{position:fixed;inset:0;background:rgba(8,26,18,.82);backdrop-filter:blur(6px);z-index:1900;display:flex;align-items:center;justify-content:center;padding:16px}
+#modeOv .box,#lokasiOv .box{display:grid;grid-template-columns:1fr 1fr;gap:12px;width:min(640px,94vw)}
 .md{background:#fff;border-radius:18px;padding:22px 18px;text-align:center;cursor:pointer;border:3px solid transparent;transition:.15s}
 .md:hover{border-color:var(--hijau);transform:translateY(-3px)}
 .md .em{font-size:44px}.md h3{font-size:16px;color:var(--hijau);margin:8px 0 6px}.md p{font-size:11.5px;color:#4A5B52;line-height:1.6}
-#modeOv .judul{text-align:center;color:#fff;font-size:15px;font-weight:800;margin-bottom:2px;grid-column:1/3}
-#modeOv .sub{text-align:center;color:#CDE7DA;font-size:11px;margin-bottom:10px;grid-column:1/3}
-@media(max-width:560px){#modeOv .box{grid-template-columns:1fr}}
+#modeOv .judul,#lokasiOv .judul{text-align:center;color:#fff;font-size:15px;font-weight:800;margin-bottom:2px;grid-column:1/3}
+#modeOv .sub,#lokasiOv .sub{text-align:center;color:#CDE7DA;font-size:11px;margin-bottom:10px;grid-column:1/3}
+@media(max-width:560px){#modeOv .box,#lokasiOv .box{grid-template-columns:1fr}}
 /* responsive */
 @media(max-width:1024px){.wrap{grid-template-columns:320px 1fr}}
 @media(max-width:900px){
@@ -151,11 +151,18 @@ tr:hover td{background:#F6FAF7}
   <div style="font-size:9.5px;color:var(--abu);margin-top:10px;text-align:center">Akun awal: <b>admin</b>/123 · <b>karom</b>/123 · <b>karu1–karu5</b>/123456 — segera ganti oleh Admin.</div>
 </div></div>
 
+<div id="lokasiOv" style="display:none"><div class="box">
+  <div class="judul">🕌 IPHI TAMBAKROMO</div>
+  <div class="sub">Tracking Amanah Mengawal Barisan · Pilih lokasi Anda sekarang (bisa diganti kapan saja)</div>
+  <div class="md" onclick="pilihLokasi('makkah')"><div class="em">🕋</div><h3>MAKKAH</h3><p>Sudah di Makkah / titik ibadah nyata. Zona memakai koordinat sebenarnya, kalibrasi default Makkah.</p></div>
+  <div class="md" onclick="pilihLokasi('indonesia')"><div class="em">🇮🇩</div><h3>INDONESIA</h3><p>Masih di Indonesia. Zona diletakkan di sekitar posisi Anda, tracking &amp; latihan tetap aktif.</p></div>
+</div></div>
+
 <div id="modeOv" style="display:none"><div class="box">
   <div class="judul">🕌 IPHI TAMBAKROMO</div>
-  <div class="sub">Tracking Amanah Mengawal Barisan · Anda sedang dalam kondisi yang mana? (bisa diganti kapan saja lewat tombol atas)</div>
-  <div class="md" onclick="pilihWajah('latihan')"><div class="em">🥾</div><h3>SIMULASI</h3><p>Latihan ibadah &amp; jarak sesuai aslinya, sebelum berangkat. Zona diletakkan di sekitar posisi Anda.</p></div>
-  <div class="md" onclick="pilihWajah('nyata')"><div class="em">🕋</div><h3>TRACKING</h3><p>Di Makkah / titik nyata. Zona memakai koordinat sebenarnya; KaRu mengawal rombongan.</p></div>
+  <div class="sub">Tracking Amanah Mengawal Barisan · Pilih mode (bisa diganti kapan saja lewat tombol atas)</div>
+  <div class="md" onclick="pilihWajah('latihan')"><div class="em">🥾</div><h3>SIMULASI</h3><p>Latihan ibadah &amp; jarak sesuai aslinya. Zona diletakkan di sekitar posisi Anda.</p></div>
+  <div class="md" onclick="pilihWajah('nyata')"><div class="em">🕋</div><h3>TRACKING</h3><p>Pantau rombongan &amp; terima SOS. Zona mengikuti lokasi (Makkah atau Indonesia) yang dipilih.</p></div>
 </div></div>
 
 <!-- ==== VIEW: DASHBOARD ==== -->

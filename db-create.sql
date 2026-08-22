@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS sesi (
   id TEXT PRIMARY KEY,
   nama TEXT NOT NULL,
   mode TEXT NOT NULL,                       -- latihan | nyata
+  lokasi TEXT DEFAULT 'makkah',             -- makkah | indonesia (Tracking bisa di kedua lokasi)
   regu TEXT DEFAULT '',
   waktu TEXT NOT NULL
 );
