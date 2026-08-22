@@ -335,8 +335,11 @@ tr:hover td{background:#F6FAF7}
   <label>Titik</label><select id="kalZona"></select>
   <label>Nama (opsional)</label><input id="kalNama" placeholder="nama baru bila perlu">
   <label>Radius (meter, opsional)</label><input id="kalRadius" type="number" placeholder="mis. 300">
+  <p style="font-size:10.5px;color:var(--abu);margin:2px 0 8px">Gunakan GPS (HP), atau pilih lokasi secara manual dengan mengklik peta — berguna di laptop / saat GPS tidak terbaca.</p>
   <div class="baris-tombol" style="justify-content:flex-end;margin-top:8px">
-    <button class="btn b-abu" onclick="dlgKal.close()">Batal</button><button class="btn b1" onclick="kirimKal()">📡 Gunakan Posisi Saya</button>
+    <button class="btn b-abu" onclick="dlgKal.close()">Batal</button>
+    <button class="btn b2" onclick="kalPilihPeta()">📍 Pilih di Peta</button>
+    <button class="btn b1" id="kalBtnGps" onclick="kirimKal()">📡 Gunakan Posisi Saya</button>
   </div>
 </dialog>
 

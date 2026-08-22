@@ -89,7 +89,23 @@ function pilihLokasi(l) {
   // Makkah selalu Tracking
   if (makkah && S.wajah !== 'nyata') S.wajah = 'nyata';
   document.getElementById('modeOv').style.display = 'flex';
+  // Indonesia: mulai baca GPS sejak sekarang (warm-up) supaya zona bisa dibuat cepat
+  if (!makkah) bacaGPS().then(pos => gambarPosisiSaya(pos.lat, pos.lng, pos.akurasi));
   renderNav();
+}
+/* Pasang zona Tracking Indonesia di posisi terbaik yang tersedia (GPS, atau perkiraan bila gagal). */
+async function pasangZonaIndonesia(pesanOk) {
+  toast('📡 Mencari posisi GPS…');
+  const pos = await bacaGPS();
+  gambarPosisiSaya(pos.lat, pos.lng, pos.akurasi);
+  if (peta) peta.flyTo([pos.lat, pos.lng], 13);
+  const r = await api('/api/zone/track', { method:'POST', body: JSON.stringify({ lokasi:'indonesia', lat:pos.lat, lng:pos.lng }) });
+  if (r.ok) {
+    toast(pos.fallback
+      ? '⚠️ GPS tak terbaca — zona Indonesia dipasang di perkiraan (Semarang). Gunakan 🎯 Kalibrasi Titik untuk menyesuaikan.'
+      : pesanOk, !!pos.fallback);
+    await polling(true);
+  } else toast('Gagal: '+(r.error||''), true);
 }
 /* Set zona default sesuai lokasi (Indonesia = posisi Anda; Makkah = koordinat asli). */
 async function setZonaLokasi() {
@@ -100,18 +116,38 @@ async function setZonaLokasi() {
     else toast('Gagal set zona Makkah: '+(r.error||''), true);
     return;
   }
-  // Indonesia: perlu posisi GPS untuk meletakkan zona proporsional
-  if (!navigator.geolocation) { toast('Perangkat tidak mendukung lokasi, zona Indonesia manual via Kalibrasi', true); return; }
+  // Indonesia: perlu posisi untuk meletakkan zona proporsional
   if (!confirm('Letakkan zona Tracking Indonesia (proporsi jarak asli) di posisi Anda sekarang?')) { toast('Zona Indonesia manual via 🎯 Kalibrasi'); return; }
-  navigator.geolocation.getCurrentPosition(async p => {
-    const r = await api('/api/zone/track', { method:'POST', body: JSON.stringify({ lokasi:'indonesia', lat:p.coords.latitude, lng:p.coords.longitude }) });
-    if (r.ok) { toast('🇮🇩 Zona Tracking Indonesia ditempatkan di posisi Anda'); polling(); if (peta) peta.flyTo([p.coords.latitude,p.coords.longitude],13); }
-    else toast('Gagal: '+(r.error||''), true);
-  }, err => {
-    toast('⚠️ Lokasi GPS tidak terbaca. Zona Indonesia dipindahkan ke koordinat perkiraan (Semarang).\nGunakan 🎯 Kalibrasi Titik untuk menyesuaikan.', true);
-    api('/api/zone/track', { method:'POST', body: JSON.stringify({ lokasi:'indonesia', lat:-6.9932, lng:110.4203 }) })
-      .then(r => { if (r.ok){ polling(); } });
-  }, { enableHighAccuracy:true, timeout:10000 });
+  await pasangZonaIndonesia('🇮🇩 Zona Tracking Indonesia ditempatkan di posisi Anda');
+}
+
+/* ---------- POSISI SAYA (GPS) ---------- */
+/* Baca GPS sekali dengan cache 60 dtk; resolve SELALU (fallback perkiraan Semarang bila GPS tak tersedia/ditolak). */
+let posisiSayaCache = null;   // {lat,lng,akurasi,waktu}
+let markerSaya = null, lingkarSaya = null;
+function bacaGPS(timeoutMs = 10000, fresh = false) {
+  if (!fresh && posisiSayaCache && Date.now() - posisiSayaCache.waktu < 60000) return Promise.resolve({ ...posisiSayaCache });
+  return new Promise(resolve => {
+    const gagal = () => resolve({ lat: -6.9932, lng: 110.4203, akurasi: 3000, fallback: true });
+    if (!navigator.geolocation) return gagal();
+    navigator.geolocation.getCurrentPosition(
+      p => { posisiSayaCache = { lat: p.coords.latitude, lng: p.coords.longitude, akurasi: p.coords.accuracy, waktu: Date.now() }; resolve({ ...posisiSayaCache }); },
+      gagal,
+      { enableHighAccuracy: true, timeout: timeoutMs, maximumAge: fresh ? 0 : 20000 }
+    );
+  });
+}
+/* Titik biru "Posisi Anda" di peta */
+function gambarPosisiSaya(lat, lng, akurasi) {
+  if (!peta || typeof L === 'undefined') return;
+  if (!markerSaya) {
+    markerSaya = L.circleMarker([lat, lng], { radius: 8, color: '#fff', weight: 3, fillColor: '#2A6FDB', fillOpacity: 1 }).addTo(peta);
+    markerSaya.bindTooltip('📍 Posisi Anda', { permanent: true, direction: 'top' });
+    lingkarSaya = L.circle([lat, lng], { radius: Math.min(akurasi || 60, 500), color: '#2A6FDB', weight: 1, fillOpacity: 0.08 }).addTo(peta);
+  } else {
+    markerSaya.setLatLng([lat, lng]);
+    lingkarSaya.setLatLng([lat, lng]); lingkarSaya.setRadius(Math.min(akurasi || 60, 500));
+  }
 }
 
 /* ---------- WAJAH ---------- */
@@ -149,17 +185,7 @@ async function resetZona() {
     return;
   }
   if (!confirm('Kembalikan zona Tracking Indonesia ke posisi Anda saat ini (proporsi jarak asli)?\nIni menghapus hasil kalibrasi sebelumnya di mode Tracking Indonesia.')) return;
-  if (!navigator.geolocation) { toast('Perangkat tidak mendukung lokasi — zona Indonesia dikalibrasi manual via 🎯 Kalibrasi.', true); return; }
-  navigator.geolocation.getCurrentPosition(async p => {
-    const r = await api('/api/zone/track', { method:'POST', body: JSON.stringify({ lokasi:'indonesia', lat:p.coords.latitude, lng:p.coords.longitude }) });
-    if (r.ok) { toast('🔄 Zona Tracking Indonesia direset ke posisi Anda'); polling(); if (peta) peta.flyTo([p.coords.latitude,p.coords.longitude],13); }
-    else toast('Gagal: '+(r.error||''), true);
-  }, err => {
-    // GPS gagal: gunakan titik pusat Semarang sebagai fallback + beri tahu
-    toast('⚠️ Lokasi GPS tidak terbaca. Zona Indonesia dipindahkan ke koordinat perkiraan (Semarang).\nGunakan 🎯 Kalibrasi Titik untuk menyesuaikan.', true);
-    api('/api/zone/track', { method:'POST', body: JSON.stringify({ lokasi:'indonesia', lat:-6.9932, lng:110.4203 }) })
-      .then(r => { if (r.ok){ polling(); } });
-  }, { enableHighAccuracy:true, timeout:10000 });
+  await pasangZonaIndonesia('🔄 Zona Tracking Indonesia direset ke posisi Anda');
 }
 
 /* ---------- NAV (role-aware) ---------- */
@@ -238,6 +264,15 @@ function initPeta() {
   if (typeof L === 'undefined') return; // preview tanpa CDN
   peta = L.map('peta', { zoomControl: true }).setView([21.4190, 39.8550], 12);
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' }).addTo(peta);
+  // kalibrasi lewat klik peta
+  peta.on('click', e => {
+    if (!kalPilih) return;
+    const lat = e.latlng.lat, lng = e.latlng.lng;
+    kalPilih = null;
+    document.getElementById('peta').style.cursor = '';
+    kirimKalKe(lat, lng);
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') kalPilihBatal(); });
 }
 function gambarZona() {
   if (!peta || !state) return;
@@ -249,6 +284,13 @@ function gambarZona() {
     c.bindTooltip(z.nama, { permanent: true, direction: 'center', className: 'lbl-zona' }); lingkaran.push(c);
   });
   lingkaran.kunci = kunci;
+  // zona berubah (dibuat/dikalibrasi/di-reset) -> otomatis bingkai ke zona,
+  // supaya peta tidak tertinggal di view lama (mis. Makkah) saat zona sudah di Indonesia
+  if (lingkaran.length && gambarZona.lastFit !== kunci) {
+    gambarZona.lastFit = kunci;
+    const bounds = L.latLngBounds(state.zona.map(z => [z.lat, z.lng]));
+    peta.fitBounds(bounds.pad(0.3));
+  }
   const leg = document.getElementById('legenda');
   if (leg) leg.innerHTML = state.zona.map(z => `<div><i style="background:${z.warna}"></i>${esc(z.nama)}</div>`).join('') +
     '<div style="margin-top:4px">🟢 ber-HP · 🟡 gelang BLE</div>';
@@ -407,16 +449,18 @@ document.getElementById('dlgOk').onclick = async () => {
 };
 
 /* ---------- KALIBRASI ---------- */
-function bukaKal() {
-  if (!state) return;
-  // kalau zona belum ada di mode/lokasi ini, buat otomatis lalu buka kalibrasi
+async function bukaKal() {
+  if (!state) await polling(true);          // pastikan state termuat (dulu: diam-diam return)
+  if (!state) { toast('Data belum termuat — tunggu sebentar lalu coba lagi', true); return; }
+  // kalau zona belum ada di mode/lokasi ini: buat SEKALI (ditunggu), lalu buka dialog
   if (!state.zona || !state.zona.length) {
-    toast('⏳ Zona belum ada — membuat otomatis…');
-    const buat = S.wajah === 'latihan'
-      ? () => initZonaLatihanAuto()
-      : () => setZonaLokasi();
-    Promise.resolve(buat()).then(() => setTimeout(() => { polling(true); bukaKal(); }, 700));
-    return;
+    toast('⏳ Zona belum ada — membuat otomatis di posisi Anda…');
+    if (S.wajah === 'latihan') await initZonaLatihanAuto();
+    else await setZonaLokasi();
+    await polling(true);
+    if (!state || !state.zona || !state.zona.length) {
+      toast('Zona masih belum dibuat — periksa koneksi lalu coba lagi, atau reset zona.', true); return;
+    }
   }
   const sel = document.getElementById('kalZona');
   sel.innerHTML = state.zona.map(z => `<option value="${encodeURIComponent(z.id)}">${esc(z.nama)}</option>`).join('');
@@ -424,17 +468,43 @@ function bukaKal() {
   document.getElementById('kalNama').value = ''; document.getElementById('kalRadius').value = '';
   document.getElementById('dlgKal').showModal();
 }
-async function kirimKal() {
-  if (!navigator.geolocation) { toast('Perangkat tidak mendukung lokasi', true); return; }
+/* Kirim kalibrasi ke server (dipakai oleh GPS maupun klik peta) */
+async function kirimKalKe(lat, lng) {
   if (!peta) return;
   const id = decodeURIComponent(document.getElementById('kalZona').value);
-  const btn = event.target; btn.textContent = 'Membaca GPS…'; btn.disabled = true;
-  navigator.geolocation.getCurrentPosition(async p => {
-    const r = await api('/api/zone/set', { method:'POST', body: JSON.stringify({ id, nama: document.getElementById('kalNama').value, radius: Number(document.getElementById('kalRadius').value) || undefined, lat: p.coords.latitude, lng: p.coords.longitude, mode:S.wajah, sesiId: state && state.sesiId }) });
-    btn.textContent = 'Gunakan Posisi Saya'; btn.disabled = false;
-    document.getElementById('dlgKal').close();
-    if (r.ok) { polling(); toast('🎯 ' + r.zona + ' dikalibrasi'); } else toast('Gagal: ' + (r.error || ''), true);
-  }, () => { btn.textContent = 'Gunakan Posisi Saya'; btn.disabled = false; toast('Tidak bisa membaca lokasi', true); }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 });
+  if (!id || !Number.isFinite(lat) || !Number.isFinite(lng)) return;
+  const r = await api('/api/zone/set', { method:'POST', body: JSON.stringify({ id, nama: document.getElementById('kalNama').value, radius: Number(document.getElementById('kalRadius').value) || undefined, lat, lng, mode:S.wajah, sesiId: state && state.sesiId }) });
+  document.getElementById('dlgKal').close();
+  if (r.ok) { polling(); toast('🎯 ' + r.zona + ' dikalibrasi'); } else toast('Gagal: ' + (r.error || ''), true);
+}
+async function kirimKal() {
+  if (!peta) return;
+  const btn = document.getElementById('kalBtnGps');
+  btn.textContent = '📡 Membaca GPS…'; btn.disabled = true;
+  const pos = await bacaGPS(12000, true);   // selalu minta bacaan segar utk kalibrasi
+  btn.textContent = '📡 Gunakan Posisi Saya'; btn.disabled = false;
+  if (pos.fallback) {
+    toast('⚠️ GPS tidak terbaca di perangkat ini — gunakan "📍 Pilih di Peta" untuk kalibrasi manual', true);
+    return;
+  }
+  gambarPosisiSaya(pos.lat, pos.lng, pos.akurasi);
+  await kirimKalKe(pos.lat, pos.lng);
+}
+/* Kalibrasi manual: klik lokasi di peta (berguna saat GPS tidak tersedia, mis. di laptop) */
+let kalPilih = null;
+function kalPilihPeta() {
+  const v = document.getElementById('kalZona').value;
+  if (!v) { toast('Pilih titiknya dulu', true); return; }
+  kalPilih = decodeURIComponent(v);
+  document.getElementById('dlgKal').close();
+  document.getElementById('peta').style.cursor = 'crosshair';
+  toast('📍 Klik lokasi di peta untuk menempatkan titik — tekan Esc untuk batal');
+}
+function kalPilihBatal() {
+  if (!kalPilih) return;
+  kalPilih = null;
+  document.getElementById('peta').style.cursor = '';
+  toast('Pilih-di-peta dibatalkan');
 }
 
 /* ---------- SIMULASI ---------- */
@@ -455,34 +525,29 @@ async function buatSesi() {
 function pakaiSesi(id) { S.sesiLatihan = id; toast('Sesi dipakai: ' + id); polling(); }
 function muatSesiLatihan() { muatSesi(); }
 /* Buka Simulasi di Indonesia: otomatis buat sesi + letakkan zona proporsional di posisi pengguna.
-   Tidak meminta konfirmasi berulang; bila GPS gagal, fallback ke koordinat perkiraan + notifikasi. */
+   Langsung terbang ke posisi begitu GPS jadi; bila GPS gagal -> fallback perkiraan + notifikasi.
+   Ada penanda agar tidak dobel-jalan bila dipanggil berkali (mis. tombol + bukaKal). */
+let zonaInitJalan = false;
 async function initZonaLatihanAuto() {
-  // pastikan ada sesi latihan
-  if (!S.sesiLatihan) await buatSesi();
-  // fungsi untuk menempatkan zona di koordinat yang diberikan
-  const pasang = async (lat, lng) => {
-    const r = await api('/api/zone/init', { method:'POST', body: JSON.stringify({ lat, lng, sesiId: S.sesiLatihan, regu: S.sesi.regu }) });
-    if (r.ok) { S.sesiLatihan = r.sesiId; polling(); if (peta) peta.flyTo([lat, lng], 13); }
-  };
-  if (!navigator.geolocation) { await pasang(-6.9932, 110.4203); toast('Zona simulasi dipasang di koordinat perkiraan (Semarang) karena GPS tak tersedia.', true); return; }
+  if (zonaInitJalan) return;
+  zonaInitJalan = true;
   try {
-    navigator.geolocation.getCurrentPosition(
-      async p => { await pasang(p.coords.latitude, p.coords.longitude); toast('✅ Zona simulasi otomatis di sekitar posisi Anda'); },
-      async () => { await pasang(-6.9932, 110.4203); toast('⚠️ GPS tak terbaca — zona simulasi dipasang di koordinat perkiraan (Semarang).\nGunakan 🎯 Kalibrasi Titik untuk menyesuaikan.', true); },
-      { enableHighAccuracy:true, timeout:10000, maximumAge:0 }
-    );
-  } catch(e){ await pasang(-6.9932, 110.4203); }
-}
-
-async function initZonaLatihan() {
-  if (!navigator.geolocation) { toast('Perangkat tidak mendukung lokasi', true); return; }
-  if (!confirm('Letakkan zona latihan (proporsi jarak asli) di posisi Anda sekarang?\nZona: Hotel (pusat) → Masjidil Haram +2,5 km → Mina +7 km → Arafah +9 km → Muzdalifah +8 km.\nJarang antar titik mengikuti jarak ibadah yang sebenarnya.')) return;
-  navigator.geolocation.getCurrentPosition(async p => {
-    if (!S.sesiLatihan) { await buatSesi(); }
-    const r = await api('/api/zone/init', { method:'POST', body: JSON.stringify({ lat: p.coords.latitude, lng: p.coords.longitude, sesiId: S.sesiLatihan, regu: S.sesi.regu }) });
-    if (r.ok) { S.sesiLatihan = r.sesiId; toast('✅ Zona simulasi ditempatkan di sekitar posisi Anda'); polling(); if (peta) peta.flyTo([p.coords.latitude, p.coords.longitude], 13); }
-    else toast('Gagal: ' + (r.error||''), true);
-  }, () => toast('Tidak bisa membaca lokasi', true), { enableHighAccuracy: true, timeout: 10000 });
+    toast('📡 Mencari posisi GPS…');
+    const pos = await bacaGPS();
+    gambarPosisiSaya(pos.lat, pos.lng, pos.akurasi);
+    if (peta) peta.flyTo([pos.lat, pos.lng], 13);   // umpan balik instan, tak menunggu API
+    if (!S.sesiLatihan) await buatSesi();
+    const r = await api('/api/zone/init', { method:'POST', body: JSON.stringify({ lat: pos.lat, lng: pos.lng, sesiId: S.sesiLatihan, regu: (S.sesi && S.sesi.regu) || '' }) });
+    if (r.ok) {
+      S.sesiLatihan = r.sesiId;
+      await polling(true);
+      toast(pos.fallback
+        ? '⚠️ GPS tak terbaca — zona simulasi dipasang di perkiraan (Semarang). Gunakan 🎯 Kalibrasi Titik untuk menyesuaikan.'
+        : '✅ Zona simulasi otomatis di sekitar posisi Anda', !!pos.fallback);
+    } else {
+      toast('Gagal memasang zona simulasi: ' + (r.error || ''), true);
+    }
+  } finally { zonaInitJalan = false; }
 }
 
 /* ---------- KELOLA JAMAAH ---------- */
