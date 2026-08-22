@@ -217,11 +217,11 @@ function renderStat() {
 }
 
 /* ---------- SOS AKTIF: tindak lanjut ---------- */
-function bukaSosTindak() {
+function renderSosTindak() {
   const list = (state && state.sosList) || [];
   const el = document.getElementById('sosList');
-  if (!list.length) { el.innerHTML = '<div style="font-size:12px;color:var(--abu);padding:8px">Tidak ada SOS aktif.</div>'; }
-  else el.innerHTML = list.map(k => {
+  if (!list.length) { el.innerHTML = '<div style="font-size:12px;color:var(--abu);padding:8px">Tidak ada SOS aktif.</div>'; return; }
+  el.innerHTML = list.map(k => {
     const wa = waDigits(k.hp);
     // posisi tepat bila ada; fallback ke 0,0 bila tidak ada
     const mapsUrl = (Number.isFinite(k.lat) && Number.isFinite(k.lng))
@@ -241,12 +241,20 @@ function bukaSosTindak() {
       </div>
     </div>`;
   }).join('');
-  document.getElementById('dlgSos').showModal();
+}
+function bukaSosTindak() {
+  renderSosTindak();
+  requestAnimationFrame(()=>document.getElementById('dlgSos').showModal());
 }
 async function sosSelesai(id, nama) {
   if (!confirm('Tandai SOS '+nama+' sebagai sudah ditangani?')) return;
   const r = await api('/api/sos/selesai', { method:'POST', body: JSON.stringify({ id }) });
-  if (r.ok) { toast('✅ SOS '+nama+' ditangani'); polling(); } else toast('Gagal: '+(r.error||''), true);
+  if (r.ok) {
+    toast('✅ SOS '+nama+' ditangani');
+    await polling();                 // refresh state (badge & daftar)
+    renderSosTindak();               // render ulang daftar dalam dialog (tanpa menutup)
+    if (!(state.sosList||[]).length) { document.getElementById('dlgSos').close(); }
+  } else toast('Gagal: '+(r.error||''), true);
 }
 const zonaKelas = t => t === 'di luar zona' ? 'kz-luar' :
   t && t.startsWith('Masjidil') ? 'kz-haram' :
