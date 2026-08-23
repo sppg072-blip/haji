@@ -344,9 +344,6 @@ function gambarZona() {
     const bounds = L.latLngBounds(state.zona.map(z => [z.lat, z.lng]));
     peta.fitBounds(bounds.pad(0.3));
   }
-  const leg = document.getElementById('legenda');
-  if (leg) leg.innerHTML = state.zona.map(z => `<div><i style="background:${z.warna}"></i>${esc(z.nama)}</div>`).join('') +
-    '<div style="margin-top:4px">🟢 ber-HP · 🟡 gelang BLE</div>';
 }
 /* Zona (lingkaran) bisa DISERET di peta lalu diturunkan untuk dipindah.
    Hanya Admin/KaRom (otorisasi server juga mengecek). Semua perpindahan tercatat

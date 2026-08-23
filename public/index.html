@@ -21,9 +21,10 @@ body{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;background:var(--
 header{background:var(--wajah-kepala);color:#fff;padding:10px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;position:sticky;top:0;z-index:1400;box-shadow:0 3px 14px rgba(11,40,25,.25)}
 .brand h1{font-size:16.5px;line-height:1.15}
 .brand small{opacity:.85;font-size:10.5px;display:block;font-weight:600}
-.hstat{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
-.hstat span{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.3);padding:8px 12px;border-radius:999px;font-size:12.5px;font-weight:700}
-.hstat .sos-on{background:var(--merah);border-color:#fff;animation:kedip 1.2s infinite}
+#tagline{display:none;font-size:9.5px;line-height:1.5;opacity:.82;flex-basis:100%;font-weight:600;letter-spacing:.2px}
+.hstat{position:absolute;top:12px;left:12px;z-index:550;display:flex;gap:6px;flex-wrap:wrap;max-width:60%;margin:0}
+.hstat span{background:rgba(23,34,29,.82);border:1px solid rgba(255,255,255,.28);color:#fff;padding:7px 11px;border-radius:999px;font-size:11.5px;font-weight:700;backdrop-filter:blur(3px)}
+.hstat .sos-on{background:var(--merah);border-color:#fff;animation:kedip 1.2s infinite;cursor:pointer}
 @keyframes kedip{50%{opacity:.55}}
 /* wajah toggle */
 .wtoggle{display:flex;background:rgba(0,0,0,.18);border-radius:999px;padding:3px;gap:3px}
@@ -91,6 +92,7 @@ label{font-size:12.5px;font-weight:700;color:var(--abu)}
 #loginOv{position:fixed;inset:0;background:rgba(8,26,18,.78);backdrop-filter:blur(5px);z-index:2000;display:flex;align-items:center;justify-content:center;padding:16px}
 #loginOv .box{background:#fff;border-radius:22px;padding:26px 24px;width:min(430px,94vw)}
 #loginOv h2{font-size:21px;color:var(--hijau);margin-bottom:6px}
+#loginOv .tg{font-size:11.5px;color:var(--hijau);font-weight:800;line-height:1.6;margin:2px 0 10px}
 #loginOv .sub{font-size:13px;color:var(--abu);margin-bottom:16px;line-height:1.6}
 #loginErr{color:var(--merah);font-size:11.5px;font-weight:700;min-height:15px;margin-top:8px}
 /* tables */
@@ -107,11 +109,8 @@ tr:hover td{background:#F6FAF7}
 .panduan b{color:var(--hijau)}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:104px;background:#1F2A25;color:#fff;padding:13px 18px;border-radius:12px;font-size:14px;font-weight:700;z-index:3000;opacity:0;transition:.25s;pointer-events:none;max-width:92vw;text-align:center;line-height:1.45}
 .toast.err{background:var(--merah)}
-/* legenda */
-.legenda{position:absolute;bottom:12px;right:12px;background:#fff;padding:10px 12px;border-radius:12px;box-shadow:0 4px 14px rgba(0,0,0,.15);font-size:12px;z-index:500;line-height:1.8}
 /* tombol ganti peta street/satelit */
 .btn-peta{position:absolute;top:12px;right:12px;z-index:600;border:none;border-radius:999px;background:#0B5D3B;color:#fff;font-weight:800;font-size:13px;padding:11px 16px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.3);font-family:inherit;min-height:42px}
-.legenda i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
 /* mode overlay */
 #modeOv,#lokasiOv{position:fixed;inset:0;background:rgba(8,26,18,.82);backdrop-filter:blur(6px);z-index:1900;display:flex;align-items:center;justify-content:center;padding:16px}
 #modeOv .box,#lokasiOv .box{display:grid;grid-template-columns:1fr 1fr;gap:12px;width:min(640px,94vw)}
@@ -127,8 +126,9 @@ tr:hover td{background:#F6FAF7}
   .wrap{grid-template-columns:1fr;height:auto;padding:10px 10px 78px}
   #peta{height:62vh;min-height:340px}
   header{padding:10px 12px} header h1{font-size:15px}
-  .brand small{display:none}                 /* subjudul panjang disembunyikan di HP */
-  .hstat{width:100%} .hstat span{font-size:12px;padding:7px 11px}
+  .brand small{display:none}
+  #tagline{display:block;order:9;margin-top:6px}
+  .hstat span{font-size:11px;padding:6px 10px}
   #sesiInfo{display:none}                    /* info sesi ada di dalam menu ☰ */
   #btnKeluar{display:none}                   /* keluar ada di dalam menu ☰ */
   .vtab{display:flex;position:fixed;bottom:12px;left:50%;transform:translateX(-50%);background:var(--hijau);border-radius:999px;box-shadow:0 10px 28px rgba(11,40,25,.45);z-index:1200;overflow:hidden;padding:4px}
@@ -148,6 +148,7 @@ tr:hover td{background:#F6FAF7}
 <header>
   <button id="btnMenu" onclick="bukaDrawer()" aria-label="Buka menu">☰</button>
   <div class="brand"><h1>🕌 IPHI TAMBAKROMO</h1><small>Tracking Amanah Mengawal Barisan · Awasi Kendali Rombongan · Optimalisasi Manajemen Operasional</small></div>
+  <div id="tagline">Tracking Amanah Mengawal Barisan · Awasi Kendali Rombongan · Optimalisasi Manajemen Operasional</div>
   <div class="wtoggle" id="wajahToggle" style="display:none">
     <button id="wSim" onclick="pilihWajah('latihan')">🥾 Simulasi</button>
     <button id="wNyata" onclick="pilihWajah('nyata')">🕋 Tracking</button>
@@ -156,7 +157,6 @@ tr:hover td{background:#F6FAF7}
     <span id="sesiInfo"></span>
     <button id="btnKeluar" onclick="keluar()">🚪 Keluar</button>
   </div>
-  <div class="hstat" id="stat"></div>
 </header>
 
 <!-- ==== SIDEBAR MENU (drawer, bisa ditutup) ==== -->
@@ -173,6 +173,7 @@ tr:hover td{background:#F6FAF7}
 <!-- ==== LOGIN ==== -->
 <div id="loginOv" style="display:none"><div class="box">
   <h2>🕌 IPHI TAMBAKROMO</h2>
+  <div class="tg">Tracking Amanah Mengawal Barisan · Awasi Kendali Rombongan · Optimalisasi Manajemen Operasional</div>
   <div class="sub">Masuk dengan nama pengguna Anda. KaRom melihat seluruh regu, KaRu hanya regunya, Admin akses penuh.</div>
   <label>Nama Pengguna</label><input id="loginUser" placeholder="admin / karom / karu1 … karu5" autocomplete="username">
   <label>Kata Sandi</label><input id="loginKode" type="password" placeholder="••••••" autocomplete="current-password">
@@ -208,7 +209,7 @@ tr:hover td{background:#F6FAF7}
         <button class="btn b3" onclick="bukaSOS()">🆘 SOS Uji</button>
       </div></div>
     </div>
-    <div class="peta-wrap"><div id="peta"></div><button id="btnPeta" class="btn-peta" onclick="gantiPeta()" title="Ganti tampilan peta">🛰️ Satelit</button><div class="legenda" id="legenda"></div></div>
+    <div class="peta-wrap"><div id="peta"></div><div class="hstat" id="stat"></div><button id="btnPeta" class="btn-peta" onclick="gantiPeta()" title="Ganti tampilan peta">🛰️ Satelit</button></div>
   </div>
 </div>
 
