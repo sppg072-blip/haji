@@ -119,7 +119,15 @@ tr:hover td{background:#F6FAF7}
 .md .em{font-size:54px}.md h3{font-size:19px;color:var(--hijau);margin:10px 0 8px}.md p{font-size:13px;color:#4A5B52;line-height:1.65}
 #modeOv .judul,#lokasiOv .judul{text-align:center;color:#fff;font-size:15px;font-weight:800;margin-bottom:2px;grid-column:1/3}
 #modeOv .sub,#lokasiOv .sub{text-align:center;color:#CDE7DA;font-size:11px;margin-bottom:10px;grid-column:1/3}
-@media(max-width:640px){#modeOv .box,#lokasiOv .box{grid-template-columns:1fr}}
+/* kartu lokasi/mode: di HP disusun ATAS-BAWAH, ringkas (ikon kiri + teks kanan) */
+@media(max-width:900px){
+  #modeOv .box,#lokasiOv .box{grid-template-columns:1fr;width:min(430px,92vw);gap:8px}
+  #modeOv .judul,#lokasiOv .judul,#modeOv .sub,#lokasiOv .sub{grid-column:auto}   /* penting: 1/3 memaksa 2 kolom implisit */
+  .md{display:flex;flex-direction:row;text-align:left;align-items:center;gap:14px;padding:13px 16px}
+  .md .em{font-size:38px}
+  .md h3{font-size:17px;margin:0 0 3px}
+  .md p{font-size:12.5px}
+}
 /* responsive */
 @media(max-width:1024px){.wrap{grid-template-columns:320px 1fr}}
 @media(max-width:900px){
@@ -138,8 +146,7 @@ tr:hover td{background:#F6FAF7}
   .kolom2{grid-template-columns:1fr}
 }
 @media(max-width:640px){
-  #modeOv .box,#lokasiOv .box{grid-template-columns:1fr}
-  .md{padding:22px 16px} .md .em{font-size:46px}
+  .md{padding:12px 14px} .md .em{font-size:34px} .md p{font-size:12px}
 }
 </style>
 </head>

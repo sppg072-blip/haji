@@ -90,23 +90,72 @@ function pilihLokasi(l) {
   if (makkah && S.wajah !== 'nyata') S.wajah = 'nyata';
   document.getElementById('modeOv').style.display = 'flex';
   // Indonesia: mulai baca GPS sejak sekarang (warm-up) supaya zona bisa dibuat cepat;
-  // peta langsung terbang ke posisi/kadalah perkiraan — tidak menunggu di view Makkah
+  // peta hanya diterbangkan bila GPS BENAR2 dapat posisi (bukan perkiraan)
   if (!makkah) bacaGPS().then(pos => {
     gambarPosisiSaya(pos.lat, pos.lng, pos.akurasi);
-    if (peta) peta.flyTo([pos.lat, pos.lng], 13);
+    if (peta && !pos.fallback) peta.flyTo([pos.lat, pos.lng], 13);
   });
   renderNav();
+}
+/* GPS gagal -> zona dipasang di perkiraan, TAPI dicoba lagi otomatis di belakang:
+   begitu fix GPS asli diperoleh, zona dipindah ke posisi sebenarnya
+   (selama pengguna belum memindahkannya sendiri via seret/kalibrasi). */
+let zonaFallbackAktif = null;   // {mode, sesiId, lat, lng}
+function jarakKoordinat(aLat, aLng, bLat, bLng) {
+  const R = 6371000, r = Math.PI / 180;
+  const dLat = (bLat - aLat) * r, dLng = (bLng - aLng) * r;
+  const x = Math.sin(dLat / 2) ** 2 + Math.cos(aLat * r) * Math.cos(bLat * r) * Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
+}
+function jadwalUlangGPS() {
+  if (jadwalUlangGPS.jalan) return;
+  jadwalUlangGPS.jalan = true;
+  let sisa = 8;                                  // ±3 menit pengecekan
+  const coba = async () => {
+    if (!zonaFallbackAktif || sisa-- <= 0) { jadwalUlangGPS.jalan = false; return; }
+    let pos = null;
+    try { pos = await bacaGPS(15000, true); } catch(e) {}
+    if (pos && !pos.fallback) { await pindahkanZonaKeGPS(zonaFallbackAktif, pos); jadwalUlangGPS.jalan = false; return; }
+    setTimeout(coba, 15000);
+  };
+  setTimeout(coba, 8000);
+}
+async function pindahkanZonaKeGPS(info, pos) {
+  zonaFallbackAktif = null;
+  gambarPosisiSaya(pos.lat, pos.lng, pos.akurasi);
+  await polling(true);
+  if (!state || !state.zona || !state.zona.length) return;
+  // hormati penyesuaian manual: bila zona sudah digeser jauh dari titik perkiraan, biarkan
+  const pusat = state.zona.find(z => z.id === 'z_hotel') || state.zona[0];
+  if (jarakKoordinat(info.lat, info.lng, pusat.lat, pusat.lng) > 500) {
+    toast('📍 GPS aktif — zona dibiarkan mengikuti pengaturan manual Anda');
+    return;
+  }
+  const boleh = S.sesi && (S.sesi.peran === 'admin' || S.sesi.peran === 'ketrom');
+  if (!boleh) { toast('📍 GPS aktif — minta Admin/KaRom reset zona ke posisi Anda', true); return; }
+  let r;
+  if (info.mode === 'latihan') {
+    r = await api('/api/zone/init', { method:'POST', body: JSON.stringify({ lat: pos.lat, lng: pos.lng, sesiId: info.sesiId, regu: (S.sesi && S.sesi.regu) || '', paksa: true }) });
+  } else {
+    r = await api('/api/zone/track', { method:'POST', body: JSON.stringify({ lokasi:'indonesia', lat: pos.lat, lng: pos.lng }) });
+  }
+  if (r.ok) {
+    await polling(true);
+    if (peta) peta.flyTo([pos.lat, pos.lng], 13);
+    toast('📍 GPS aktif — zona otomatis dipindah ke posisi Anda sebenarnya');
+  }
 }
 /* Pasang zona Tracking Indonesia di posisi terbaik yang tersedia (GPS, atau perkiraan bila gagal). */
 async function pasangZonaIndonesia(pesanOk) {
   toast('📡 Mencari posisi GPS…');
-  const pos = await bacaGPS();
+  const pos = await bacaGPS(15000);
   gambarPosisiSaya(pos.lat, pos.lng, pos.akurasi);
-  if (peta) peta.flyTo([pos.lat, pos.lng], 13);
+  if (peta && !pos.fallback) peta.flyTo([pos.lat, pos.lng], 13);
   const r = await api('/api/zone/track', { method:'POST', body: JSON.stringify({ lokasi:'indonesia', lat:pos.lat, lng:pos.lng }) });
   if (r.ok) {
+    if (pos.fallback) { zonaFallbackAktif = { mode:'nyata', sesiId: r.sesiId, lat: pos.lat, lng: pos.lng }; jadwalUlangGPS(); }
     toast(pos.fallback
-      ? '⚠️ GPS tak terbaca — zona Indonesia dipasang di perkiraan (Semarang). Gunakan 🎯 Kalibrasi Titik untuk menyesuaikan.'
+      ? '⚠️ GPS belum terbaca — zona sementara di perkiraan (Semarang), akan otomatis pindah ke posisi Anda begitu GPS aktif'
       : pesanOk, !!pos.fallback);
     await polling(true);
   } else toast('Gagal: '+(r.error||''), true);
@@ -654,18 +703,25 @@ async function initZonaLatihanAuto(paksa) {
   if (zonaInitJalan) return;
   zonaInitJalan = true;
   try {
-    toast('📡 Mencari posisi GPS…');
-    const pos = await bacaGPS();
+    // zona sesi sudah ada (kemarin/hasil kalibrasi) -> LANGSUNG pakai tanpa baca GPS
+    // (semulus mode Tracking — tidak ada tunggu GPS & tidak ada lompat-lompat)
+    if (!paksa) {
+      await polling(true);
+      if (state && state.zona && state.zona.length && (!S.sesiLatihan || state.sesiId === S.sesiLatihan)) return;
+    }
+    toast(paksa ? '📡 Mencari posisi GPS… (zona dibuat ulang)' : '📡 Mencari posisi GPS…');
+    const pos = await bacaGPS(15000);
     gambarPosisiSaya(pos.lat, pos.lng, pos.akurasi);
-    if (peta) peta.flyTo([pos.lat, pos.lng], 13);   // umpan balik instan, tak menunggu API
+    if (peta && !pos.fallback) peta.flyTo([pos.lat, pos.lng], 13);   // umpan balik instan, tak menunggu API
     if (!S.sesiLatihan) await buatSesi();
     const r = await api('/api/zone/init', { method:'POST', body: JSON.stringify({ lat: pos.lat, lng: pos.lng, sesiId: S.sesiLatihan, regu: (S.sesi && S.sesi.regu) || '', paksa: !!paksa }) });
     if (r.ok) {
       S.sesiLatihan = r.sesiId;
+      if (pos.fallback && !r.sudahAda) { zonaFallbackAktif = { mode:'latihan', sesiId: r.sesiId, lat: pos.lat, lng: pos.lng }; jadwalUlangGPS(); }
       await polling(true);
       if (r.sudahAda) { /* zona (kalibrasi) dipertahankan, hanya pastikan posisi jamaah terisi */ }
       else toast(pos.fallback
-        ? '⚠️ GPS tak terbaca — zona simulasi dipasang di perkiraan (Semarang). Gunakan 🎯 Kalibrasi Titik untuk menyesuaikan.'
+        ? '⚠️ GPS belum terbaca — zona sementara di perkiraan (Semarang), otomatis pindah ke posisi Anda begitu GPS aktif'
         : '✅ Zona simulasi otomatis di sekitar posisi Anda', !!pos.fallback);
     } else {
       toast('Gagal memasang zona simulasi: ' + (r.error || ''), true);
