@@ -299,7 +299,6 @@ function renderNav() {
 function tampilView(v) {
   aktifV = v;
   ['view-dash','view-kelola','view-pengguna','view-simulasi','view-progres'].forEach(id => document.getElementById(id).classList.toggle('on', id === 'view-' + v));
-  document.body.classList.toggle('non-dash', v !== 'dash');   // tab Peta/Panel hanya di dashboard
   renderNav();
   tutupDrawer();
   if (v === 'kelola') muatJamaah();
@@ -344,6 +343,13 @@ function lapisanPeta() {
   petaDasar.satelit = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Esri World Imagery' });
   petaAktif = (localStorage.getItem('tbk_peta') === 'satelit') ? petaDasar.satelit : petaDasar.jalan;
   petaAktif.addTo(peta);
+}
+/* Pusatkan peta ke posisi GPS pengguna, zoom level jalan (17) */
+async function pusatkanPeta() {
+  const pos = await bacaGPS(12000);
+  gambarPosisiSaya(pos.lat, pos.lng, pos.akurasi);
+  if (peta) peta.flyTo([pos.lat, pos.lng], 17, { duration: .8 });
+  toast(pos.fallback ? '⚠️ GPS belum terbaca — menampilkan perkiraan' : '📍 Dipusatkan ke posisi Anda (zoom jalan)', !!pos.fallback);
 }
 function gantiPeta() {
   if (!peta || !petaDasar.jalan) return;
@@ -782,10 +788,6 @@ function bukaEditUser(id){ id=decodeURIComponent(id); const u=USERS.find(x=>x.id
 document.getElementById('uPeran').onchange = e => document.getElementById('uWrapRegu').style.display = e.target.value==='ketua-regu'?'':'none';
 async function simpanUser(){ const b={ username:document.getElementById('uUser').value.trim(), nama:document.getElementById('uNama').value.trim(), peran:document.getElementById('uPeran').value, regu:document.getElementById('uRegu').value.trim(), wa:document.getElementById('uWa').value.trim(), sandi:document.getElementById('uSandi').value }; if(!b.username){ toast('Username wajib', true); return; } if(!editUserId && !b.sandi){ toast('Kata sandi wajib untuk pengguna baru', true); return; } const r = editUserId ? await api('/api/users/'+encodeURIComponent(editUserId),{method:'PUT',body:JSON.stringify(b)}) : await api('/api/users',{method:'POST',body:JSON.stringify(b)}); document.getElementById('hasilUser').textContent = r.ok? (editUserId?'✅ Perubahan disimpan':'✅ Pengguna ditambahkan') : '❌ '+(r.error||'gagal'); document.getElementById('dlgUser').close(); muatUsers(); }
 async function hapusUser(id,uname){ id=decodeURIComponent(id); if(!confirm('Hapus pengguna '+uname+'?')) return; const r=await api('/api/users/'+encodeURIComponent(id),{method:'DELETE'}); document.getElementById('hasilUser').textContent = r.ok? '🗑️ '+uname+' dihapus' : '❌ '+r.error; muatUsers(); }
-
-/* ---------- TAB (HP) ---------- */
-function tabPeta(){ document.body.classList.remove('tampil-panel'); document.getElementById('tabPetaBtn').classList.add('on'); document.getElementById('tabPanelBtn').classList.remove('on'); setTimeout(()=>{ if (peta) peta.invalidateSize(); }, 60); }
-function tabPanel(){ document.body.classList.add('tampil-panel'); document.getElementById('tabPetaBtn').classList.remove('on'); document.getElementById('tabPanelBtn').classList.add('on'); }
 
 /* ---------- BOOT ---------- */
 window.addEventListener('DOMContentLoaded', async () => {

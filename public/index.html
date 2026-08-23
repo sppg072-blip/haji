@@ -22,7 +22,7 @@ header{background:var(--wajah-kepala);color:#fff;padding:10px 16px;display:flex;
 .brand h1{font-size:16.5px;line-height:1.15}
 .brand small{opacity:.85;font-size:10.5px;display:block;font-weight:600}
 #tagline{display:none;font-size:9.5px;line-height:1.5;opacity:.82;flex-basis:100%;font-weight:600;letter-spacing:.2px}
-.hstat{position:absolute;top:12px;left:12px;z-index:550;display:flex;gap:6px;flex-wrap:wrap;max-width:60%;margin:0}
+.hstat{position:absolute;bottom:14px;left:12px;z-index:550;display:flex;gap:6px;flex-wrap:wrap;max-width:70%;margin:0}
 .hstat span{background:rgba(23,34,29,.82);border:1px solid rgba(255,255,255,.28);color:#fff;padding:7px 11px;border-radius:999px;font-size:11.5px;font-weight:700;backdrop-filter:blur(3px)}
 .hstat .sos-on{background:var(--merah);border-color:#fff;animation:kedip 1.2s infinite;cursor:pointer}
 @keyframes kedip{50%{opacity:.55}}
@@ -109,6 +109,8 @@ tr:hover td{background:#F6FAF7}
 .panduan b{color:var(--hijau)}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:104px;background:#1F2A25;color:#fff;padding:13px 18px;border-radius:12px;font-size:14px;font-weight:700;z-index:3000;opacity:0;transition:.25s;pointer-events:none;max-width:92vw;text-align:center;line-height:1.45}
 .toast.err{background:var(--merah)}
+/* tombol pusatkan ke posisi GPS */
+.btn-pusat{position:absolute;bottom:14px;right:14px;z-index:600;width:52px;height:52px;border:none;border-radius:50%;background:#0B5D3B;color:#fff;font-size:22px;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.35);font-family:inherit}
 /* tombol ganti peta street/satelit */
 .btn-peta{position:absolute;top:12px;right:12px;z-index:600;border:none;border-radius:999px;background:#0B5D3B;color:#fff;font-weight:800;font-size:13px;padding:11px 16px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.3);font-family:inherit;min-height:42px}
 /* mode overlay */
@@ -130,19 +132,17 @@ tr:hover td{background:#F6FAF7}
 }
 /* responsive */
 @media(max-width:1024px){.wrap{grid-template-columns:320px 1fr}}
+/* di HP: PETA dulu di atas, panel daftar di bawahnya (di-scroll) */
+@media(max-width:900px){.peta-wrap{order:1}.panel{order:2}}
 @media(max-width:900px){
-  .wrap{grid-template-columns:1fr;height:auto;padding:10px 10px 78px}
-  #peta{height:62vh;min-height:340px}
+  .wrap{grid-template-columns:1fr;height:auto;padding:10px 10px 20px}
+  #peta{height:66vh;min-height:380px}
   header{padding:10px 12px} header h1{font-size:15px}
   .brand small{display:none}
   #tagline{display:block;order:9;margin-top:6px}
   .hstat span{font-size:11px;padding:6px 10px}
   #sesiInfo{display:none}                    /* info sesi ada di dalam menu ☰ */
   #btnKeluar{display:none}                   /* keluar ada di dalam menu ☰ */
-  .vtab{display:flex;position:fixed;bottom:12px;left:50%;transform:translateX(-50%);background:var(--hijau);border-radius:999px;box-shadow:0 10px 28px rgba(11,40,25,.45);z-index:1200;overflow:hidden;padding:4px}
-  body.non-dash .vtab{display:none!important}
-  body.tampil-panel .peta-wrap{display:none}
-  body:not(.tampil-panel) .panel{display:none}
   .kolom2{grid-template-columns:1fr}
 }
 @media(max-width:640px){
@@ -216,7 +216,7 @@ tr:hover td{background:#F6FAF7}
         <button class="btn b3" onclick="bukaSOS()">🆘 SOS Uji</button>
       </div></div>
     </div>
-    <div class="peta-wrap"><div id="peta"></div><div class="hstat" id="stat"></div><button id="btnPeta" class="btn-peta" onclick="gantiPeta()" title="Ganti tampilan peta">🛰️ Satelit</button></div>
+    <div class="peta-wrap"><div id="peta"></div><div class="hstat" id="stat"></div><button id="btnPeta" class="btn-peta" onclick="gantiPeta()" title="Ganti tampilan peta">🛰️ Satelit</button><button id="btnPusatkan" class="btn-pusat" onclick="pusatkanPeta()" title="Pusatkan ke posisi saya (zoom jalan)">📍</button></div>
   </div>
 </div>
 
@@ -401,10 +401,6 @@ tr:hover td{background:#F6FAF7}
 </dialog>
 
 <div id="toast" class="toast"></div>
-<div class="vtab">
-  <button id="tabPetaBtn" class="on" onclick="tabPeta()">🗺️ Peta</button>
-  <button id="tabPanelBtn" onclick="tabPanel()">📋 Panel</button>
-</div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="app.js"></script>
