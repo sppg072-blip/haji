@@ -1,90 +1,105 @@
 <!doctype html>
 <html lang="id">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Latihan Mandiri Jamaah — IPHI TAMBAKROMO</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
-:root{--hijau:#0B5D3B;--emas:#B48A2F;--merah:#B4232A}
+:root{--hijau:#0B5D3B;--hijau2:#12855A;--emas:#B48A2F;--merah:#B4232A;--garis:#D8E2DC;--abu:#5A6B62}
 *{box-sizing:border-box;margin:0;font-family:system-ui,'Segoe UI',sans-serif}
-body{background:#EEF3F0;color:#1F2A25;padding:14px;max-width:640px;margin:0 auto}
-header{background:linear-gradient(120deg,var(--hijau),#12855A);color:#fff;border-radius:16px;padding:16px;text-align:center}
-header h1{font-size:16px} header small{opacity:.85;font-size:11px}
-.ident{background:#E9F7EF;border:1px solid #BEE3CC;border-radius:12px;padding:10px 12px;margin-top:10px;font-size:13px}
+body{background:#EEF3F0;color:#1F2A25;padding:10px 10px 30px;max-width:680px;margin:0 auto}
+header{background:linear-gradient(120deg,var(--hijau),var(--hijau2));color:#fff;border-radius:16px;padding:14px 16px;text-align:center}
+header h1{font-size:17px} header small{opacity:.85;font-size:11.5px;display:block;margin-top:3px}
+.ident{background:#E9F7EF;border:1px solid #BEE3CC;border-radius:13px;padding:11px 14px;margin-top:10px;font-size:14px;line-height:1.5;display:none}
 .ident b{color:var(--hijau)}
-.kotak{background:#fff;border:1px solid #D8E2DC;border-radius:14px;padding:14px;margin-top:10px}
-.kotak h3{font-size:12.5px;color:var(--hijau);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px}
-input{width:100%;padding:11px;border:1px solid #D8E2DC;border-radius:10px;font-size:13px}
-.lat{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px dashed #D8E2DC}
-.lat b{font-size:12.5px;display:block}
-.lat small{font-size:10.5px;color:#5A6B62;line-height:1.5;display:block}
-.lat .m{font-size:13px;font-weight:900;color:var(--hijau);white-space:nowrap}
-.lat button{border:none;border-radius:9px;background:var(--hijau);color:#fff;font-weight:800;padding:9px 13px;font-size:11.5px;cursor:pointer;width:64px;flex-shrink:0}
-.progbar{background:#D7E8E0;border-radius:999px;height:8px;overflow:hidden;margin:6px 0 3px;max-width:240px}
+.ident .isi-nama{margin-top:6px;font-size:12px;color:var(--abu)}
+.kotak{background:#fff;border:1px solid var(--garis);border-radius:14px;padding:14px;margin-top:12px}
+.kotak h3{font-size:13.5px;color:var(--hijau);text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px}
+input{width:100%;padding:13px;border:1px solid var(--garis);border-radius:11px;font-size:16px}
+/* ==== PETA BESAR DI ATAS ==== */
+#petaWrap{position:relative;margin-top:12px;border-radius:16px;overflow:hidden;border:1px solid var(--garis);box-shadow:0 6px 20px rgba(15,40,30,.12)}
+#petaBesar{height:58vh;min-height:360px;background:#DDE7E1}
+.tombol-peta{position:absolute;top:10px;right:10px;z-index:800;border:none;border-radius:999px;background:#0B5D3B;color:#fff;font-weight:800;font-size:13px;padding:11px 15px;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,.35);font-family:inherit;min-height:42px}
+#btnPusat{right:118px;background:rgba(255,255,255,.95);color:#0B5D3B}
+/* odometer overlay di dalam peta (bawah) */
+#odometer{position:absolute;left:0;right:0;bottom:0;z-index:700;background:linear-gradient(to top,rgba(9,25,17,.92),rgba(9,25,17,.75) 70%,transparent);color:#fff;padding:26px 14px 12px}
+#odoJudul{font-size:13.5px;font-weight:800;text-align:center;line-height:1.35}
+#odoAngka{font-size:42px;font-weight:900;text-align:center;line-height:1.1;margin:4px 0 2px;letter-spacing:.5px}
+#odoAngka small{font-size:16px;font-weight:800;opacity:.85}
+.odo-bar{background:rgba(255,255,255,.25);border-radius:999px;height:12px;overflow:hidden;margin:6px 6px 4px}
+#odoBar{height:100%;width:0%;background:#7ED8A8;border-radius:999px;transition:width .5s}
+#odoInfo{font-size:12.5px;text-align:center;line-height:1.5;min-height:18px;opacity:.95}
+#odoInfo button{margin-top:8px;border:none;border-radius:11px;padding:12px 18px;font-weight:800;background:#0E7490;color:#fff;font-size:14px;cursor:pointer;font-family:inherit}
+#odoAksi{display:none;gap:8px;margin-top:9px}
+#odoAksi button{flex:1;border:none;border-radius:12px;padding:14px 10px;font-weight:800;font-size:14.5px;cursor:pointer;font-family:inherit;min-height:50px}
+#odoSelesai{background:#EDF1EF;color:#33423B}
+#odoTercapai{background:var(--merah);color:#fff}
+/* daftar latihan */
+.lat{display:flex;gap:11px;align-items:center;padding:12px 2px;border-bottom:1px dashed var(--garis)}
+.lat b{font-size:14.5px;display:block;line-height:1.3}
+.lat small{font-size:12px;color:var(--abu);line-height:1.5;display:block;margin-top:2px}
+.lat .m{font-size:14px;font-weight:900;color:var(--hijau);white-space:nowrap}
+.lat button{border:none;border-radius:11px;background:var(--hijau);color:#fff;font-weight:800;padding:13px 16px;font-size:14px;cursor:pointer;flex-shrink:0;font-family:inherit;min-height:48px}
+.progbar{background:#D7E8E0;border-radius:999px;height:9px;overflow:hidden;margin:7px 0 4px;max-width:260px}
 .progbar>div{height:100%;background:var(--hijau)}
-.progtxt{font-size:10px;color:#5A6B62;font-weight:700}
-#run{display:none;position:sticky;top:8px;z-index:5;background:#fff;border:2px solid var(--hijau);border-radius:14px;padding:14px;box-shadow:0 8px 24px rgba(11,40,25,.2)}
-.bar{background:#D7E8E0;border-radius:999px;height:16px;overflow:hidden;margin:8px 0}
-.bar>div{height:100%;width:0%;background:var(--hijau);transition:width .5s}
-#runInfo{font-size:12px;line-height:1.6}
-#latWrap{position:relative;margin-top:8px}
-#latMap{height:180px;border-radius:10px;border:1px solid #D8E2DC}
-#btnCenter{position:absolute;bottom:12px;right:12px;z-index:800;border:none;border-radius:999px;background:#0B5D3B;color:#fff;font-weight:800;font-size:11px;padding:9px 14px;cursor:pointer;box-shadow:0 3px 10px rgba(0,0,0,.25)}
-#btnCenter:disabled{opacity:.6;cursor:default}
+.progtxt{font-size:11.5px;color:var(--abu);font-weight:700}
+.catatan{font-size:12px;color:var(--abu);line-height:1.6;margin-top:10px}
+.riwayat{font-size:13px;color:#4A5B52;line-height:1.8}
 .lbl-zona{font-size:9px;background:rgba(255,255,255,.85);padding:1px 4px;border-radius:4px}
-.riwayat{font-size:11.5px;color:#4A5B52;line-height:1.7}
-.catatan{font-size:10.5px;color:#5A6B62;line-height:1.6}
 </style>
 </head>
 <body>
 <header>
   <h1>🥾 Latihan Mandiri Jamaah — IPHI TAMBAKROMO</h1>
-  <small>Kec. Tambakromo · Kab. Pati · Jawa Tengah · Indonesia — persiapan fisik menuju Baitullah</small>
+  <small>Kec. Tambakromo · Kab. Pati · Jawa Tengah — persiapan fisik menuju Baitullah</small>
 </header>
 
-<div class="ident" id="ident" style="display:none"></div>
+<div class="ident" id="ident"></div>
 
-<div class="kotak">
+<div class="kotak" id="kotakNama" style="display:none">
   <h3>👤 Nama Anda (untuk pencatatan pembimbing)</h3>
   <input id="namaPeserta" placeholder="mis. Hj. Aminah — Regu 1" onchange="simpanNama()">
+</div>
+
+<!-- ==== PETA UTAMA (ditayangkan lebih dulu, besar & jelas) ==== -->
+<div id="petaWrap">
+  <div id="petaBesar"></div>
+  <button id="btnLapisan" class="tombol-peta" onclick="gantiLapisan()">🛰️ Satelit</button>
+  <button id="btnPusat" class="tombol-peta" onclick="pusatkan()">📍 Pusatkan</button>
+  <div id="odometer">
+    <div id="odoJudul">Pilih jenis latihan di bawah 👇 lalu tekan <b>Mulai</b></div>
+    <div id="odoAngka" style="display:none">0 <small>/ 0 m</small></div>
+    <div class="odo-bar"><div id="odoBar"></div></div>
+    <div id="odoInfo">Peta menunjukkan posisi & jalur jalan Anda saat berlatih.</div>
+    <div id="odoAksi">
+      <button id="odoSelesai" onclick="stop(false)">⏸ Selesai & Simpan</button>
+      <button id="odoTercapai" onclick="stop(true)">🏁 Tercapai!</button>
+    </div>
+  </div>
 </div>
 
 <div class="kotak">
   <h3>🕋 Daftar Latihan — urutan ibadah haji & jarak nyata</h3>
   <div id="daftarLatihan"></div>
-  <p class="catatan" style="margin-top:8px">Titik berangkat: <b>Hotel Novotel Makkah Thakher City (±2,5 km dari Masjidil Haram)</b> — kampung haji Indonesia. Jalan ke mana pun boleh — putaran keliling pun sah, yang dihitung meter langkah Anda.</p>
-</div>
-
-<div id="run">
-  <b style="color:var(--hijau)" id="runJudul">—</b>
-  <div class="bar"><div id="runBar"></div></div>
-  <div id="runInfo">0 m</div>
-  <div id="latWrap" style="display:none">
-    <div id="latMap"></div>
-    <button id="btnCenter" onclick="pusatkan()">📍 Pusatkan ke Saya</button>
-  </div>
-  <div style="display:flex;gap:8px;margin-top:8px">
-    <button style="flex:1;border:none;border-radius:10px;padding:13px;font-weight:800;background:#EDF1EF;color:#33423B" onclick="stop(false)">⏸ Selesai & Simpan</button>
-    <button style="flex:1;border:none;border-radius:10px;padding:13px;font-weight:800;background:var(--merah);color:#fff" onclick="stop(true)">🏁 Tercapai!</button>
-  </div>
+  <p class="catatan">Titik berangkat: <b>Hotel Novotel Makkah Thakher City (±2,5 km dari Masjidil Haram)</b>. Jalan ke mana pun boleh — putaran keliling pun sah, yang dihitung meter langkah Anda.</p>
 </div>
 
 <div class="kotak">
   <h3>📜 Riwayat latihan Anda</h3>
   <div id="riwayat" class="riwayat">Belum ada.</div>
-  <button id="btnReset" style="display:none;margin-top:10px;width:100%;border:1px dashed var(--merah);border-radius:10px;padding:11px;font-weight:800;font-size:12px;color:var(--merah);background:#fff;cursor:pointer" onclick="resetHistori()">🔄 Mulai dari Awal — bersihkan histori</button>
+  <button id="btnReset" style="display:none;margin-top:10px;width:100%;border:1px dashed var(--merah);border-radius:11px;padding:12px;font-weight:800;font-size:13px;color:var(--merah);background:#fff;cursor:pointer;font-family:inherit" onclick="resetHistori()">🔄 Mulai dari Awal — bersihkan histori</button>
 </div>
 
 <script>
 const IS = new URLSearchParams(location.search);
 const TID = IS.get('tid') || '';
-const SESI_URL = IS.get('sesi') || '';   // sesi latihan dari link personal
+const SESI_URL = IS.get('sesi') || '';
 function sesiAktif(){ return SESI_URL || localStorage.getItem('tbk_sesi_latihan') || ''; }
 const LATIHAN = [
-  ['Jalan Hotel → Masjidil Haram', 'Novotel Thakher City → Haram (naik shuttle/jeep umumnya; latih kakinya juga)', 2500],
+  ['Jalan Hotel → Masjidil Haram', 'Novotel Thakher City → Haram (umumnya shuttle; latih kakinya juga)', 2500],
   ['Tawaf 7 putaran — garis TERLUAR', 'Mengelilingi Ka\u2019bah 7x di barisan paling luar (ramai): total ±2 km berjalan pelan', 2000],
-  ['Sa\u2019i Safa–Marwah 7 lintasan', 'Bukit Safa \u2194 Marwah bolak-balik 7x: ±3,5 km total — latihan terberat sehari penuh', 3500],
+  ['Sa\u2019i Safa–Marwah 7 lintasan', 'Bukit Safa \u2194 Marwah bolak-balik 7x: ±3,5 km — latihan terberat sehari penuh', 3500],
   ['Hotel → Mina (Hari Tarwiyah)', 'Biasanya bus; latihan opsional untuk stamina', 8000],
   ['Mina → Arafah (Wukuf)', 'Bus; jarak jauh — cukup latihan sebagian bila ingin', 14000],
   ['Arafah → Muzdalifah (malam mabit)', 'Sering DILALUI JALAN KAKI malam hari — prioritas latihan!', 6000],
@@ -92,55 +107,113 @@ const LATIHAN = [
   ['Mina → Masjidil Haram (Tawaf Ifadah)', 'Perjalanan Nafar, umumnya kendaraan', 8000],
   ['Tawaf Wada\u2019 (perpisahan)', '7 putaran terakhir sebelum pulang tanah air', 2000],
 ];
-let JAMAAH = null;          // data jamaah (mode personal)
-let RECORDS = [];           // riwayat latihan jamaah (mode personal)
+let JAMAAH = null, RECORDS = [];
 function toast(msg, err){
   let t = document.getElementById('toastLat');
-  if(!t){ t=document.createElement('div'); t.id='toastLat'; t.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:40px;background:#1F2A25;color:#fff;padding:10px 16px;border-radius:10px;font-size:12px;font-weight:700;z-index:3000;opacity:0;transition:.25s;pointer-events:none;max-width:90vw;text-align:center'; document.body.appendChild(t); }
+  if(!t){ t=document.createElement('div'); t.id='toastLat'; t.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:40px;background:#1F2A25;color:#fff;padding:12px 18px;border-radius:12px;font-size:14px;font-weight:700;z-index:3000;opacity:0;transition:.25s;pointer-events:none;max-width:90vw;text-align:center'; document.body.appendChild(t); }
   if(err) t.style.background='#B4232A'; else t.style.background='#1F2A25';
   t.textContent = msg; t.style.opacity='1';
   clearTimeout(t._t); t._t=setTimeout(()=>{ t.style.opacity='0'; }, 2800);
 }
 let lt = { aktif:false, target:0, meter:0, t0:0, akhir:null, judul:'', ritual:null };
-let watch = null, simTimer = null;
-/* peta live */
-let latMap = null, latMarker = null, latRoute = null, latPts = [], curPos = null;
-function initLatMap(lat,lng){
-  if(typeof L==='undefined') return;
-  const wrap = document.getElementById('latWrap'); if(!wrap) return;
-  wrap.style.display='';
-  if(!latMap){
-    latMap = L.map('latMap').setView([lat,lng],17);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(latMap);
-    latRoute = L.polyline([],{color:'#0B5D3B',weight:4,opacity:.7}).addTo(latMap);
-    latMarker = L.circleMarker([lat,lng],{radius:8,color:'#fff',weight:2,fillColor:'#0B5D3B',fillOpacity:1}).addTo(latMap);
-  } else { latMap.setView([lat,lng],17); latMarker.setLatLng([lat,lng]); }
+let watch = null, simTimer = null, gpsStatus = 'idle';
+
+/* ---------- PETA ---------- */
+let latMap = null, latMarker = null, latRoute = null, curPos = null;
+let ruteMentah = [];              // titik GPS yang lolos saringan
+let dasar = {}, dasarAktif = null;
+function lapisan() {
+  dasar.jalan = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' });
+  dasar.satelit = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Esri World Imagery' });
+  dasarAktif = (localStorage.getItem('tbk_peta') === 'satelit') ? dasar.satelit : dasar.jalan;
+}
+function initPetaBesar(lat, lng) {
+  if (typeof L === 'undefined') return;
+  lapisan();
+  if (!latMap) {
+    latMap = L.map('petaBesar', { zoomControl: true }).setView([lat, lng], 17);
+    dasarAktif.addTo(latMap);
+    latRoute = L.polyline([], { color: '#0B5D3B', weight: 5, opacity: .75 }).addTo(latMap);
+    latMarker = L.circleMarker([lat, lng], { radius: 9, color: '#fff', weight: 3, fillColor: '#0B5D3B', fillOpacity: 1 }).addTo(latMap);
+    perbaruiLabelLapisan();
+    setTimeout(() => latMap.invalidateSize(), 250);
+  }
   curPos = { lat, lng };
 }
-function updateLatMap(lat,lng){
-  if(!latMap) return;
-  latMarker.setLatLng([lat,lng]);
-  latPts.push([lat,lng]); if(latPts.length>2) latRoute.setLatLngs(latPts);
-  latMap.panTo([lat,lng]);
-  curPos = { lat, lng };
+function gantiLapisan() {
+  if (!latMap) return;
+  latMap.removeLayer(dasarAktif);
+  dasarAktif = (dasarAktif === dasar.jalan) ? dasar.satelit : dasar.jalan;
+  localStorage.setItem('tbk_peta', dasarAktif === dasar.satelit ? 'satelit' : 'jalan');
+  dasarAktif.addTo(latMap);
+  perbaruiLabelLapisan();
 }
-function pusatkan(){
-  if(!latMap){ toast('Peta belum aktif'); return; }
-  if(curPos){ latMap.setView([curPos.lat,curPos.lng],17); return; }
-  if(!navigator.geolocation){ toast('Perangkat tidak mendukung GPS', true); return; }
-  const btn = document.getElementById('btnCenter');
-  btn.disabled = true; btn.textContent = '🔎 Mencari…';
-  navigator.geolocation.getCurrentPosition(p=>{
-    btn.disabled=false; btn.textContent='📍 Pusatkan ke Saya';
-    curPos={lat:p.coords.latitude,lng:p.coords.longitude};
-    if(!latMap) initLatMap(curPos.lat,curPos.lng); else latMap.setView([curPos.lat,curPos.lng],17);
-  },()=>{ btn.disabled=false; btn.textContent='📍 Pusatkan ke Saya'; toast('Tidak bisa membaca lokasi', true); },{enableHighAccuracy:true,timeout:10000});
+function perbaruiLabelLapisan() {
+  const b = document.getElementById('btnLapisan');
+  if (b) b.textContent = (dasarAktif === dasar.satelit) ? '🗺️ Street' : '🛰️ Satelit';
+}
+/* garis rute dihaluskan (rata-rata bergerak) supaya lurus & rapi, bukan zigzag GPS mentah */
+function perbaruiRute(lat, lng) {
+  ruteMentah.push([lat, lng]);
+  if (ruteMentah.length > 3000) ruteMentah.shift();
+  const n = ruteMentah.length, halus = [];
+  for (let i = 0; i < n; i++) {
+    const a = Math.max(0, i - 2), b = Math.min(n - 1, i + 2);
+    let sx = 0, sy = 0, c = 0;
+    for (let k = a; k <= b; k++) { sx += ruteMentah[k][0]; sy += ruteMentah[k][1]; c++; }
+    halus.push([sx / c, sy / c]);
+  }
+  latRoute.setLatLngs(halus);
+}
+function pusatkan() {
+  if (curPos && latMap) { latMap.setView([curPos.lat, curPos.lng], 17); return; }
+  if (!navigator.geolocation) { toast('Perangkat tidak mendukung GPS', true); return; }
+  navigator.geolocation.getCurrentPosition(p => {
+    curPos = { lat: p.coords.latitude, lng: p.coords.longitude };
+    if (!latMap) initPetaBesar(curPos.lat, curPos.lng);
+    else latMap.setView([curPos.lat, curPos.lng], 17);
+    latMarker.setLatLng([curPos.lat, curPos.lng]);
+  }, () => toast('Tidak bisa membaca lokasi', true), { enableHighAccuracy: true, timeout: 10000 });
 }
 
+/* ---------- identitas ---------- */
 function simpanNama(){ localStorage.setItem('tbk_nama', document.getElementById('namaPeserta').value.trim()); }
 function nama(){ return JAMAAH ? JAMAAH.nama : (localStorage.getItem('tbk_nama') || ''); }
+async function initMe(){
+  // peta tampil sejak awal (posisi kasal atau perkiraan bila GPS belum jadi)
+  if (navigator.geolocation) navigator.geolocation.getCurrentPosition(
+    p => { initPetaBesar(p.coords.latitude, p.coords.longitude); latMarker.setLatLng([p.coords.latitude, p.coords.longitude]); },
+    () => initPetaBesar(-6.9932, 110.4203),
+    { enableHighAccuracy: true, timeout: 8000 });
+  else initPetaBesar(-6.9932, 110.4203);
 
-/* ---- bersihkan histori sendiri (mode personal dgn tautan) ---- */
+  if(!TID){
+    document.getElementById('kotakNama').style.display = '';
+    document.getElementById('namaPeserta').value = nama();
+    renderDaftar(); muatRiwayat(); return;
+  }
+  try {
+    const r = await fetch('/api/latihan/me?tid='+encodeURIComponent(TID));
+    const d = await r.json();
+    if(!d.ok){
+      document.body.innerHTML = '<div style="max-width:420px;margin:60px auto;background:#fff;border-radius:16px;padding:26px;text-align:center">🔒 <b>tautan latihan tidak valid</b><br><small>Minta pembimbing untuk mengirim ulang link latihan Anda.</small></div>';
+      return;
+    }
+    JAMAAH = d.jamaah; RECORDS = d.latihan || [];
+    const idn = document.getElementById('ident');
+    idn.style.display = '';
+    idn.innerHTML = `👋 Salam kenal, <b>${JAMAAH.nama}</b> — Regu <b>${JAMAAH.regu||'-'}</b><span class="isi-nama">Rutin berlatih dari rumah agar kaki Anda siap menempuh jarak ibadah yang sebenarnya.</span>`;
+    const br = document.getElementById('btnReset'); if (br) br.style.display = '';
+    renderDaftar(); muatRiwayat();
+  } catch(e){
+    JAMAAH = null;
+    const idn = document.getElementById('ident');
+    idn.style.display = '';
+    idn.innerHTML = '⚠️ <b>Identitas tidak termuat</b> — periksa koneksi / isi nama Anda di kotak bawah.<br><small>Daftar latihan tetap bisa dipakai.</small>';
+    document.getElementById('kotakNama').style.display = '';
+    renderDaftar(); muatRiwayat();
+  }
+}
 async function resetHistori(){
   if(!TID){ toast('Khusus tautan latihan pribadi', true); return; }
   const rek = (RECORDS||[]).length;
@@ -149,14 +222,12 @@ async function resetHistori(){
   try{
     const r = await fetch('/api/latihan/reset',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({tid:TID})});
     const d = await r.json();
-    if(d.ok){
-      RECORDS = []; renderDaftar(); muatRiwayat();
-      toast('🔄 Histori dibersihkan ('+d.terhapus+' catatan) — selamat berlatih dari awal!');
-    } else toast('Gagal: '+(d.error||''), true);
+    if(d.ok){ RECORDS = []; renderDaftar(); muatRiwayat(); toast('🔄 Histori dibersihkan ('+d.terhapus+' catatan) — selamat berlatih dari awal!'); }
+    else toast('Gagal: '+(d.error||''), true);
   }catch(e){ toast('Gagal menghubungi server', true); }
 }
 
-/* ---- render daftar ritual (dengan progres bila mode personal) ---- */
+/* ---------- daftar ritual ---------- */
 function renderDaftar(){
   document.getElementById('daftarLatihan').innerHTML = LATIHAN.map((x,i)=>{
     let prog = '';
@@ -170,96 +241,87 @@ function renderDaftar(){
     }
     const lanjut = JAMAAH && RECORDS.some(r=>r.ritual===i && r.jarak_m>0);
     return `<div class="lat">
-      <div style="flex:1"><b>${i+1}. ${x[0]}</b><small>${x[1]}</small>${prog}</div>
+      <div style="flex:1;min-width:0"><b>${i+1}. ${x[0]}</b><small>${x[1]}</small>${prog}</div>
       <div class="m">${x[2].toLocaleString('id-ID')} m</div>
       <button onclick="mulai(${i})">${lanjut?'Lanjut':'Mulai'}</button>
     </div>`;
   }).join('');
 }
 
-/* ---- identitas personal ---- */
-async function initMe(){
-  if(!TID){
-    document.getElementById('namaPeserta').value = nama();
-    document.getElementById('namaPeserta').onchange = simpanNama;
-    renderDaftar(); muatRiwayat(); return;
-  }
-  try {
-    const r = await fetch('/api/latihan/me?tid='+encodeURIComponent(TID));
-    const d = await r.json();
-    if(!d.ok){
-      document.body.innerHTML = '<div style="max-width:420px;margin:60px auto;background:#fff;border-radius:16px;padding:26px;text-align:center">🔒 <b>tautan latihan tidak valid</b><br><small>Minta pembimbing untuk mengirim ulang link latihan Anda.</small></div>';
-      return;
-    }
-    JAMAAH = d.jamaah; RECORDS = d.latihan || [];
-    const np = document.getElementById('namaPeserta');
-    np.value = JAMAAH.nama; np.readOnly = true;
-    np.style.background = '#F4F8F5';
-    const idn = document.getElementById('ident');
-    idn.style.display = ''; idn.innerHTML = `👋 Salam kenal, <b>${JAMAAH.nama}</b> — Regu <b>${JAMAAH.regu||'-'}</b>.<br><small>Rutin berlatih dari rumah agar kaki Anda siap menempuh jarak ibadah yang sebenarnya.</small>`;
-    const br = document.getElementById('btnReset'); if (br) br.style.display = '';
-    renderDaftar(); muatRiwayat();
-  } catch(e){
-    // gagal memuat identitas (mis. offline/preview). Tetap render daftar biar tombol tetap bisa dipakai.
-    JAMAAH = null;
-    const idn = document.getElementById('ident');
-    idn.style.display = ''; idn.innerHTML = '⚠️ <b>Identitas tidak termuat</b> — periksa koneksi/simpan nama Anda di kotak bawah.<br><small>Daftar latihan tetap bisa dipakai.</small>';
-    document.getElementById('namaPeserta').onchange = simpanNama;
-    renderDaftar(); muatRiwayat();
-  }
+/* ---------- odometer (dgn saringan GPS anti-zigzag) ---------- */
+const jarakM = (a, b) => {
+  const R = 6371000, r = Math.PI/180;
+  const dLa = (b.lat-a.lat)*r, dLo = (b.lng-a.lng)*r;
+  const x = Math.sin(dLa/2)**2 + Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dLo/2)**2;
+  return R*2*Math.atan2(Math.sqrt(x), Math.sqrt(1-x));
+};
+function perbaruiOdometer() {
+  const pct = Math.min(100, Math.round(lt.meter/lt.target*100));
+  document.getElementById('odoAngka').style.display = '';
+  document.getElementById('odoAngka').innerHTML = Math.round(lt.meter).toLocaleString('id-ID') + ' <small>/ ' + lt.target.toLocaleString('id-ID') + ' m</small>';
+  document.getElementById('odoBar').style.width = pct + '%';
+  return pct;
 }
-
 function mulai(i){
   const nm = nama();
-  if(!nm){ toast('Isi dulu nama Anda di kotak paling atas', true); document.getElementById('namaPeserta').focus(); return; }
-  const L = LATIHAN[i];
-  lt = { aktif:true, target:L[2], meter:0, t0:Date.now(), akhir:null, judul:L[0], ritual:i };
-  latPts = []; if(latRoute) latRoute.setLatLngs([]);   // reset rute tiap sesi
-  document.getElementById('run').style.display = 'block';   // BUGFIX: bukan '' (CSS set display:none)
-  document.getElementById('runJudul').textContent = '\u{1F9B3} ' + L[0] + ' \u2014 target ' + L[2].toLocaleString('id-ID') + ' m';
-  window.scrollTo({top:0,behavior:'smooth'});
-  if (!navigator.geolocation) { tampilGagal('Perangkat ini TIDAK mendukung GPS. Gunakan HP dengan GPS atau aktifkan mode simulasi.'); return; }
+  if(!nm){ toast('Isi dulu nama Anda di kotak nama', true); document.getElementById('namaPeserta') && document.getElementById('namaPeserta').focus(); return; }
+  const L2 = LATIHAN[i];
+  lt = { aktif:true, target:L2[2], meter:0, t0:Date.now(), akhir:null, judul:L2[0], ritual:i };
+  ruteMentah = []; if (latRoute) latRoute.setLatLngs([]);
+  document.getElementById('odoJudul').innerHTML = '🥾 <b>' + L2[0] + '</b>';
+  document.getElementById('odoAksi').style.display = 'flex';
+  perbaruiOdometer();
+  document.getElementById('petaWrap').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (!navigator.geolocation) { tampilGagal('Perangkat ini TIDAK mendukung GPS. Gunakan HP dengan GPS, atau coba mode simulasi.'); return; }
   gpsStatus = 'mencari';
-  tampilInfo('📡 <b>Mencari sinyal GPS...</b><br>Izinkan akses lokasi di browser (tombol "Izinkan").<br>Tunggu 5-15 detik di ruang terbuka.');
+  setOdoInfo('📡 <b>Mencari sinyal GPS…</b> Izinkan akses lokasi. Tunggu 5–15 detik di ruang terbuka.');
   try {
     watch = navigator.geolocation.watchPosition(p=>{
       if(!lt.aktif) return;
-      const c=p.coords; gpsStatus='aktif';
-      if(!latMap) initLatMap(c.latitude,c.longitude);
-      if(lt.akhir){
-        const R=6371000,r=Math.PI/180,dLa=(c.latitude-lt.akhir.lat)*r,dLo=(c.longitude-lt.akhir.lng)*r;
-        const x=Math.sin(dLa/2)**2+Math.cos(lt.akhir.lat*r)*Math.cos(c.latitude*r)*Math.sin(dLo/2)**2;
-        const d=R*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x));
-        const dt=(p.timestamp-lt.akhir.ts)/1000;
-        if(d>=8 && dt>0 && (d/dt)<2.5){ lt.meter+=d; lt.akhir={lat:c.latitude,lng:c.longitude,ts:p.timestamp}; }
-      } else lt.akhir={lat:c.latitude,lng:c.longitude,ts:p.timestamp};
-      updateLatMap(c.latitude,c.longitude);
-      const pct=Math.min(100,Math.round(lt.meter/lt.target*100));
-      document.getElementById('runBar').style.width=pct+'%';
-      tampilInfo(`\u2705 GPS AKTIF (akurasi \u00b1${Math.round(c.accuracy)}m)<br>Telah berjalan <b>${Math.round(lt.meter).toLocaleString('id-ID')} m</b> dari ${lt.target.toLocaleString('id-ID')} m (${pct}%)<br><small>Koordinat: ${c.latitude.toFixed(6)}, ${c.longitude.toFixed(6)}<br>Arah bebas — yang penting kakinya jalan</small>`);
+      const c = p.coords, ak = c.accuracy || 30;
+      /* SARINGAN 1: buang titik dgn akurasi buruk (>45 m) — sumber utama garis ngacak */
+      if (ak > 45) { setOdoInfo(`📡 Sinyal lemah (±${Math.round(ak)} m) — jalan ke tempat lebih terbuka…<br>Telah berjalan <b>${Math.round(lt.meter).toLocaleString('id-ID')} m</b>`); return; }
+      if(!latMap) initPetaBesar(c.latitude, c.longitude);
+      latMarker.setLatLng([c.latitude, c.longitude]);
+      if(!curPos || jarakM(curPos, {lat:c.latitude, lng:c.longitude}) > 2) latMap.panTo([c.latitude, c.longitude]);
+      curPos = { lat: c.latitude, lng: c.longitude };
+      if(!lt.akhir){
+        lt.akhir = { lat:c.latitude, lng:c.longitude, ts:p.timestamp };
+        perbaruiRute(c.latitude, c.longitude);
+      } else {
+        const d = jarakM(lt.akhir, { lat:c.latitude, lng:c.longitude });
+        const dt = (p.timestamp - lt.akhir.ts)/1000;
+        const v = dt > 0 ? d/dt : 9;
+        /* SARINGAN 2: jarak minimal mengikuti akurasi GPS (bukan angka mati) + batas kecepatan jalan kaki */
+        const minM = Math.max(6, ak * 0.7);
+        if (d >= minM && v > 0.2 && v < 3.2) {
+          lt.meter += d;
+          lt.akhir = { lat:c.latitude, lng:c.longitude, ts:p.timestamp };
+          perbaruiRute(c.latitude, c.longitude);
+        }
+      }
+      gpsStatus = 'aktif';
+      const pct = perbaruiOdometer();
+      setOdoInfo(`✅ GPS aktif (±${Math.round(ak)} m) — ${pct}% · arah jalan bebas, yang penting kakinya jalan`);
     }, (err)=>{
       gpsStatus='gagal'; let pesan='';
-      if(err.code===1) pesan='Akses lokasi DITOLAK. Klik ikon \u{1F510} di address bar \u2192 Izinkan Lokasi \u2192 muat ulang halaman.';
-      else if(err.code===2) pesan='Sinyal GPS tidak tersedia. Pastikan di ruang terbuka, GPS/Location Services aktif.';
-      else if(err.code===3) pesan='Waktu tunggu GPS habis. Coba lagi di ruang terbuka, atau gunakan mode simulasi.';
+      if(err.code===1) pesan='Akses lokasi DITOLAK. Ketuk ikon 🔒 di address bar → Izinkan Lokasi → muat ulang.';
+      else if(err.code===2) pesan='Sinyal GPS tidak tersedia. Pastikan di ruang terbuka & GPS/Location aktif.';
+      else if(err.code===3) pesan='Waktu tunggu GPS habis. Coba lagi di ruang terbuka, atau pakai mode simulasi.';
       else pesan='GPS gagal: '+err.message;
       tampilGagal(pesan);
-    }, {enableHighAccuracy:true, maximumAge:1000, timeout:20000});
-  } catch(e){
-    gpsStatus='gagal';
-    tampilGagal('Terjadi kesalahan saat meminta lokasi: '+e.message);
-  }
+    }, { enableHighAccuracy:true, maximumAge:1000, timeout:20000 });
+  } catch(e){ gpsStatus='gagal'; tampilGagal('Kesalahan saat meminta lokasi: '+e.message); }
 }
-
-function tampilInfo(html){ document.getElementById('runInfo').innerHTML = html; }
+function setOdoInfo(html){ document.getElementById('odoInfo').innerHTML = html; }
 function tampilGagal(pesan){
-  tampilInfo(`\u274C <b>GPS TIDAK BERFUNGSI</b><br>${pesan}<br><br>` +
-    `<button onclick="mulaiSimulasi()" style="border:none;border-radius:10px;padding:12px 18px;font-weight:800;background:#0E7490;color:#fff;cursor:pointer;font-size:13px">\u{1F9EA} Coba Mode Simulasi (tanpa GPS)</button>`);
+  setOdoInfo(`❌ <b>GPS TIDAK BERFUNGSI</b> — ${pesan}<br>` +
+    `<button onclick="mulaiSimulasi()">🧪 Coba Mode Simulasi (tanpa GPS)</button>`);
 }
 function mulaiSimulasi(){
   gpsStatus='simulasi'; lt.aktif=true;
-  tampilInfo('\u{1F9EA} <b>MODE SIMULASI AKTIF</b> \u2014 meter bertambah otomatis 80m/detik untuk testing.<br><small>Untuk latihan nyata: buka di HP dengan GPS aktif</small>');
-  simTimer=setInterval(()=>{ if(!lt.aktif){clearInterval(simTimer);return;} lt.meter+=80; const pct=Math.min(100,Math.round(lt.meter/lt.target*100)); document.getElementById('runBar').style.width=pct+'%'; tampilInfo(`\u{1F9EA} SIMULASI \u00b7 <b>${Math.round(lt.meter).toLocaleString('id-ID')} m</b> / ${lt.target.toLocaleString('id-ID')} m (${pct}%)`); if(pct>=100) stop(true); },1000);
+  setOdoInfo('🧪 <b>MODE SIMULASI</b> — meter bertambah 80 m/detik (untuk testing).');
+  simTimer=setInterval(()=>{ if(!lt.aktif){clearInterval(simTimer);return;} lt.meter+=80; const pct=perbaruiOdometer(); if(pct>=100) stop(true); },1000);
 }
 async function stop(klaim){
   if(!lt.aktif) return;
@@ -267,12 +329,16 @@ async function stop(klaim){
   const selesai = lt.meter>=lt.target || klaim;
   const body = { sesiId: sesiAktif(), mode:'latihan', nama:nama(), targetM:lt.target, jarakM:Math.round(lt.meter), durasiS:Math.round((Date.now()-lt.t0)/1000), selesai, ritual:lt.ritual };
   if(TID) body.tid = TID;
-  const r = await fetch('/api/latihan',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
-  const d = await r.json();
-  document.getElementById('runInfo').innerHTML = selesai
-    ? `🎉 <b>Target tercapai!</b> ${Math.round(lt.meter).toLocaleString('id-ID')} m — ${lt.judul}. MasyaAllah, fisik Anda siap!`
-    : `Tersimpan ${Math.round(lt.meter).toLocaleString('id-ID')} m (target ${lt.target.toLocaleString('id-ID')} m). Lanjutkan lain kali, yang penting rutin.`;
-  setTimeout(()=>{ document.getElementById('run').style.display='none'; }, 6000);
+  try {
+    const r = await fetch('/api/latihan',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
+    const d = await r.json();
+    if (!d.ok) toast('Gagal menyimpan: '+(d.error||''), true);
+  } catch(e){ toast('Gagal menghubungi server — latihan tidak tercatat', true); }
+  document.getElementById('odoJudul').innerHTML = selesai
+    ? `🎉 <b>Target tercapai!</b> ${Math.round(lt.meter).toLocaleString('id-ID')} m — ${lt.judul}`
+    : `Tersimpan ${Math.round(lt.meter).toLocaleString('id-ID')} m dari ${lt.target.toLocaleString('id-ID')} m — lanjut lain kali, yang penting rutin.`;
+  document.getElementById('odoAksi').style.display = 'none';
+  setOdoInfo('Pilih jenis latihan lain di bawah bila masih kuat 💪');
   muatRiwayat();
 }
 async function muatRiwayat(){
@@ -292,7 +358,6 @@ async function muatRiwayat(){
     ? mine.map(x=>`${new Date(x.waktu).toLocaleDateString('id-ID')} — <b>${Math.round(x.jarak_m).toLocaleString('id-ID')} m</b> ${x.selesai?'✅':''} (target ${x.target_m.toLocaleString('id-ID')} m)`).join('<br>')
     : 'Belum ada.';
 }
-let gpsStatus = 'idle';
 initMe();
 </script>
 </body>

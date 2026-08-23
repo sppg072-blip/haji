@@ -289,10 +289,30 @@ function renderSesiInfo() {
 }
 
 /* ---------- PETA ---------- */
+let petaDasar = {}, petaAktif = null;
+function lapisanPeta() {
+  petaDasar.jalan = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' });
+  petaDasar.satelit = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Esri World Imagery' });
+  petaAktif = (localStorage.getItem('tbk_peta') === 'satelit') ? petaDasar.satelit : petaDasar.jalan;
+  petaAktif.addTo(peta);
+}
+function gantiPeta() {
+  if (!peta || !petaDasar.jalan) return;
+  peta.removeLayer(petaAktif);
+  petaAktif = (petaAktif === petaDasar.jalan) ? petaDasar.satelit : petaDasar.jalan;
+  localStorage.setItem('tbk_peta', petaAktif === petaDasar.satelit ? 'satelit' : 'jalan');
+  petaAktif.addTo(peta);
+  perbaruiLabelPeta();
+}
+function perbaruiLabelPeta() {
+  const b = document.getElementById('btnPeta');
+  if (b) b.textContent = (petaAktif === petaDasar.satelit) ? '🗺️ Street' : '🛰️ Satelit';
+}
 function initPeta() {
   if (typeof L === 'undefined') return; // preview tanpa CDN
   peta = L.map('peta', { zoomControl: true }).setView([21.4190, 39.8550], 12);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' }).addTo(peta);
+  lapisanPeta();
+  perbaruiLabelPeta();
   // kalibrasi lewat klik peta
   peta.on('click', e => {
     if (!kalPilih) return;
