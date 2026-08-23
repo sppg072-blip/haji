@@ -38,11 +38,18 @@ button{border:none;border-radius:10px;padding:11px 16px;font-size:13px;font-weig
 .qrteks{font-size:3.2mm;color:#4A5B52;text-align:left;line-height:1.6}
 .qrteks .arab{display:block;margin-top:1mm;font-size:3.4mm;font-weight:700}
 .sos{font-size:3mm;color:#fff;background:var(--merah);border-radius:1.5mm;padding:2mm;text-align:center;font-weight:800;margin-top:auto}
+/* layar HP: satu kartu per baris supaya rapi (100mm ~ 378px, pas layar telepon) */
+@media(max-width:820px){
+  .hal{grid-template-columns:100mm;justify-content:center;gap:10px}
+  .alat{position:static}
+}
 @media print{
-  body{background:#fff;padding:0}
+  body{background:#fff;padding:0;margin:0}
   .alat{display:none}
-  .hal{gap:0;justify-content:flex-start}
-  .kkartu{border:0.3mm dashed #888;border-radius:0;page-break-inside:avoid;break-inside:avoid}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .hal{display:flex;flex-wrap:wrap;align-content:flex-start;width:200mm;margin:0;padding:0;gap:0}
+  .kkartu{display:block;width:100mm;height:138mm;flex:0 0 100mm;border:0.3mm dashed #888;border-radius:0;
+          page-break-inside:avoid;break-inside:avoid;overflow:hidden;margin:0}
   @page{size:A4 portrait;margin:5mm}
 }
 </style>
@@ -53,7 +60,7 @@ button{border:none;border-radius:10px;padding:11px 16px;font-size:13px;font-weig
   <button onclick="window.print()">🖨️ Cetak Sekarang</button>
   <button onclick="unduhSemuaPDF()">📄 Unduh PDF (kartu leher)</button>
   <button class="b2" onclick="location.href='admin.html'">← Kembali</button>
-  <small style="color:#5A6B62">Ukuran kartu: <b>100×138 mm (kartu leher)</b> · PDF: 1 kartu per halaman · Cetak di browser: A4 potret · 2 kartu/halaman · cetak di karton → potong → laminasi → tali gantung</small>
+  <small style="color:#5A6B62">Ukuran kartu: <b>100×138 mm (kartu leher)</b> · Di HP, hasil paling rapi lewat <b>📄 Unduh PDF</b> (1 kartu/halaman) lalu kirim ke percetakan/fotokopi · “🖨️ Cetak Sekarang”: A4 potret, 4 kartu/halaman, aktifkan <b>“Grafik latar/Background graphics”</b> di dialog cetak agar warna hijau-merah ikut tercetak</small>
 </div>
 <div class="hal" id="hal"></div>
 <script>
