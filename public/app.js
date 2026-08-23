@@ -272,7 +272,7 @@ function menuGrup() {
     if (isInd && p === 'admin') it.push({ l: '🧪 Simulator Perangkat', href: 'sim.html' });
     if (it.length) g.push({ t: 'Simulasi', items: it });
   } else {
-    const it = [{ l: '📡 Radar Gelang (BLE)', href: 'radar.html' }, { l: '🖨️ Kartu Massal', href: 'kartu-semua.html' }];
+    const it = [{ l: '✅ Absensi Rombongan', href: 'absensi.html' }, { l: '📡 Radar Gelang (BLE)', href: 'radar.html' }, { l: '🖨️ Kartu Massal', href: 'kartu-semua.html' }];
     g.push({ t: 'Tracking', items: it });
   }
   // --- kalibrasi & zona ---

@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>✅ Absensi — IPHI TAMBAKROMO</title>
+<style>
+:root{--hijau:#0B5D3B;--hijau2:#12855A;--merah:#B4232A;--emas:#B48A2F;--garis:#D8E2DC;--abu:#5A6B62}
+*{box-sizing:border-box;margin:0;font-family:system-ui,'Segoe UI',sans-serif}
+body{background:#EEF3F0;color:#1F2A25;padding:12px 12px 40px;max-width:640px;margin:0 auto}
+header{background:linear-gradient(120deg,var(--hijau),var(--hijau2));color:#fff;border-radius:16px;padding:16px;text-align:center}
+header h1{font-size:17px} header small{opacity:.87;font-size:12px;display:block;margin-top:4px;line-height:1.5}
+.kartu{background:#fff;border:1px solid var(--garis);border-radius:14px;padding:14px;margin-top:12px}
+.kartu h3{font-size:13px;color:var(--hijau);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px}
+button{border:none;border-radius:12px;padding:14px;font-size:14.5px;font-weight:800;cursor:pointer;font-family:inherit;min-height:50px}
+.b1{background:var(--hijau);color:#fff;width:100%}
+.b2{background:#E8F1EC;color:var(--hijau)}
+.bsos{background:var(--merah);color:#fff;width:100%}
+button:disabled{opacity:.5}
+.aktif{border:2px solid var(--hijau);box-shadow:0 6px 18px rgba(11,93,59,.15)}
+.jml{display:flex;gap:10px;margin:10px 0}
+.jml div{flex:1;background:#F0F6F2;border:1px solid var(--garis);border-radius:12px;padding:10px;text-align:center}
+.jml b{font-size:24px;display:block;color:var(--hijau)}
+.jml small{font-size:11px;color:var(--abu);font-weight:700}
+.baris{display:flex;gap:10px;align-items:center;border-bottom:1px dashed var(--garis);padding:11px 2px}
+.baris b{font-size:14px;display:block}
+.baris small{font-size:11.5px;color:var(--abu);display:block;line-height:1.45}
+.baris .aksi{display:flex;gap:6px;margin-left:auto}
+.abtn{border:none;border-radius:10px;padding:10px 12px;font-size:12px;font-weight:800;cursor:pointer;min-height:42px}
+.a-hadir{background:#E9F7EF;color:#196A3D}.a-izin{background:#FDF3E0;color:#8A6116}.a-alfa{background:#FDECEC;color:var(--merah)}
+.chip{font-size:10.5px;font-weight:800;border-radius:999px;padding:4px 9px;white-space:nowrap}
+.c-ok{background:#E9F7EF;color:#196A3D}.c-izin{background:#FDF3E0;color:#8A6116}.c-alfa{background:#FDECEC;color:var(--merah)}.c-belum{background:#EDF1EF;color:var(--abu)}
+.riwayat-item{border:1px solid var(--garis);border-radius:12px;padding:11px 12px;margin-bottom:8px;background:#fff;cursor:pointer}
+.riwayat-item b{font-size:13.5px}.riwayat-item small{color:var(--abu);display:block;margin-top:3px;font-size:11.5px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:26px;background:#1F2A25;color:#fff;padding:13px 18px;border-radius:12px;font-size:14px;font-weight:700;z-index:3000;opacity:0;transition:.25s;pointer-events:none;max-width:92vw;text-align:center}
+a{color:var(--hijau)}
+</style>
+</head>
+<body>
+<header>
+  <h1>✅ Absensi Rombongan</h1>
+  <small>KaRu memulai acara → berjalan dengan <a href="radar.html" style="color:#fff;text-decoration:underline">📡 Radar Gelang</a> terbuka → gelang & check-in jamaah tercatat otomatis hadir. KaRom memantau semua regu.</small>
+</header>
+
+<div class="kartu" id="kartuAktif">
+  <h3>🔴 Acara berjalan</h3>
+  <div id="isiAktif" style="font-size:13.5px;color:var(--abu);line-height:1.6">Memuat…</div>
+</div>
+
+<div class="kartu" id="kartuDaftar" style="display:none">
+  <h3 id="judulDaftar">Daftar hadir</h3>
+  <div class="jml"><div><b id="nHadir">0</b><small>HADIR</small></div><div><b id="nBelum">0</b><small>BELUM</small></div><div><b id="nIzin">0</b><small>IZIN/ALFA</small></div></div>
+  <div style="font-size:12px;color:var(--abu);margin-bottom:6px;font-weight:700" id="infoAcara"></div>
+  <div id="daftar"></div>
+</div>
+
+<div class="kartu">
+  <h3>🕘 Riwayat & acara lain</h3>
+  <div id="riwayat"><small style="color:var(--abu)">Memuat…</small></div>
+</div>
+
+<div class="kartu"><p style="font-size:12px;color:var(--abu);line-height:1.6;margin:0">↩️ <a href="index.html"><b>Kembali ke aplikasi utama</b></a></p></div>
+<div id="toast" class="toast"></div>
+
+<script>
+const TOK = localStorage.getItem('tbk_tok') || '';
+const SESI = (() => { try { return JSON.parse(localStorage.getItem('tbk_sesi') || 'null'); } catch(e){ return null; } })();
+const LOKASI = localStorage.getItem('tbk_lokasi') || 'makkah';
+const BOLEH = SESI && ['admin','ketrom','ketua-regu'].includes(SESI.peran);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let evAktif = null, timer = null;
+function toast(m, err){ const t = document.getElementById('toast'); t.style.background = err ? '#B4232A' : '#1F2A25'; t.textContent = m; t.style.opacity='1'; clearTimeout(t._t); t._t = setTimeout(()=> t.style.opacity='0', 2600); }
+async function api(path, opts = {}) {
+  const h = { 'content-type': 'application/json' };
+  if (TOK) h.authorization = 'Bearer ' + TOK;
+  const r = await fetch(path, { ...opts, headers: h });
+  return await r.json();
+}
+async function muatAktif(){
+  try {
+    const d = await api('/api/absensi/aktif?lokasi=' + LOKASI);
+    evAktif = (d.ok && d.event) ? d.event : null;
+  } catch(e){ evAktif = null; }
+  renderAktif();
+  if (evAktif) { await muatRekap(evAktif.id); }
+}
+function renderAktif(){
+  const el = document.getElementById('isiAktif');
+  const kartu = document.getElementById('kartuAktif');
+  if (evAktif) {
+    kartu.classList.add('aktif');
+    const bolehTutup = BOLEH;
+    el.innerHTML = `<div style="font-size:15px"><b>✅ ${esc(evAktif.nama)}</b></div>
+      <small style="color:var(--abu)">mulai ${new Date(evAktif.waktu).toLocaleTimeString('id-ID')}${evAktif.regu ? ' · regu ' + esc(evAktif.regu) : ' · semua regu'}</small>
+      <div style="display:flex;gap:8px;margin-top:10px">
+        <a href="radar.html" style="flex:1"><button class="b1" style="width:100%">📡 Buka Radar (pindai hadir)</button></a>
+        ${bolehTutup ? '<button class="bsos" style="width:auto" onclick="tutupAcara()">⏹ Tutup</button>' : ''}
+      </div>`;
+  } else {
+    kartu.classList.remove('aktif');
+    el.innerHTML = BOLEH
+      ? 'Tidak ada acara berjalan.<div style="height:8px"></div><button class="b1" onclick="mulaiAcara()">▶ Mulai Acara Absensi</button>'
+      : 'Tidak ada acara berjalan. Absensi dimulai oleh <b>KaRu / KaRom / Admin</b>.';
+  }
+}
+async function mulaiAcara(){
+  const nama = prompt('Nama acara absensi:', 'Absensi ' + new Date().toLocaleString('id-ID'));
+  if (nama === null) return;
+  const d = await api('/api/absensi/event?lokasi=' + LOKASI, { method:'POST', body: JSON.stringify({ nama }) });
+  if (d.ok) { toast('✅ Acara dimulai — buka Radar & berjalan menembus rombongan'); muatAktif(); muatRiwayat(); }
+  else toast('Gagal: ' + (d.error || ''), true);
+}
+async function tutupAcara(){
+  if (!confirm('Tutup acara absensi ini? Tidak bisa dibuka lagi (riwayat tetap tersimpan).')) return;
+  const d = await api('/api/absensi/tutup', { method:'POST', body: JSON.stringify({ id: evAktif.id }) });
+  if (d.ok) { toast('⏹ Acara ditutup'); evAktif = null; renderAktif(); document.getElementById('kartuDaftar').style.display='none'; muatRiwayat(); }
+  else toast('Gagal: ' + (d.error || ''), true);
+}
+async function muatRekap(id){
+  const d = await api('/api/absensi/rekap?event=' + encodeURIComponent(id));
+  if (!d.ok) { toast('Gagal memuat rekap: ' + (d.error || ''), true); return; }
+  document.getElementById('kartuDaftar').style.display = '';
+  document.getElementById('judulDaftar').textContent = '📋 ' + d.event.nama;
+  document.getElementById('infoAcara').textContent = d.event.ditutup ? '⏹ Acara ditutup ' + new Date(d.event.waktu).toLocaleString('id-ID') + ' — tampilan riwayat' : '🔴 Acara berjalan — daftar diperbarui otomatis';
+  const nH = d.rows.filter(r => r.status === 'hadir').length;
+  const nI = d.rows.filter(r => r.status === 'izin' || r.status === 'alfa').length;
+  document.getElementById('nHadir').textContent = nH;
+  document.getElementById('nBelum').textContent = d.total - nH - nI;
+  document.getElementById('nIzin').textContent = nI;
+  const urut = (a, b) => (a.status === 'hadir' ? 0 : a.status ? 1 : 2) - (b.status === 'hadir' ? 0 : b.status ? 1 : 2) || a.nama.localeCompare(b.nama);
+  document.getElementById('daftar').innerHTML = d.rows.sort(urut).map(m => {
+    const chip = m.status === 'hadir' ? '<span class="chip c-ok">✅ HADIR</span>'
+      : m.status === 'izin' ? '<span class="chip c-izin">🤒 IZIN</span>'
+      : m.status === 'alfa' ? '<span class="chip c-alfa">❌ ALFA</span>'
+      : '<span class="chip c-belum">⏳ BELUM</span>';
+    const ket = m.status === 'hadir'
+      ? `${new Date(m.waktu).toLocaleTimeString('id-ID')} · via ${m.sumber === 'radar' ? '📡 gelang/radar' : m.sumber === 'checkin' ? '📲 check-in HP' : '✍️ manual'}${m.oleh ? ' (' + esc(m.oleh) + ')' : ''}`
+      : m.status ? 'ditandai ' + esc(m.oleh || '') : 'belum terdeteksi';
+    const aksi = BOLEH ? `<div class="aksi">
+        <button class="abtn a-hadir" onclick="tandai('${encodeURIComponent(m.id)}','hadir')">✍️ Hadir</button>
+        <button class="abtn a-izin" onclick="tandai('${encodeURIComponent(m.id)}','izin')">🤒 Izin</button>
+        <button class="abtn a-alfa" onclick="tandai('${encodeURIComponent(m.id)}','alfa')">❌</button>
+      </div>` : '';
+    return `<div class="baris"><div style="flex:1;min-width:0"><b>${esc(m.nama)} ${m.punya_gelang ? '⌚' : ''}${m.punya_hp ? '📱' : ''}</b>${chip}<small>${ket}</small></div>${aksi}</div>`;
+  }).join('');
+}
+async function tandai(id, status){
+  id = decodeURIComponent(id);
+  const d = await api('/api/absensi/hadir', { method:'POST', body: JSON.stringify({ eventId: evAktif.id, jamaahId: id, status }) });
+  if (d.ok) { muatRekap(evAktif.id); } else toast('Gagal: ' + (d.error || ''), true);
+}
+async function muatRiwayat(){
+  const el = document.getElementById('riwayat');
+  const d = await api('/api/absensi/event?lokasi=' + LOKASI);
+  if (!d.ok) { el.innerHTML = '<small style="color:var(--abu)">' + esc(d.error || '—') + '</small>'; return; }
+  el.innerHTML = (d.events || []).map(e => `
+    <div class="riwayat-item" onclick="muatRekap('${e.id}');document.getElementById('kartuDaftar').scrollIntoView({behavior:'smooth'})">
+      <b>${e.ditutup ? '🕘' : '🔴'} ${esc(e.nama)}</b>
+      <small>${new Date(e.waktu).toLocaleString('id-ID')} · ${e.regu ? esc(e.regu) : 'semua regu'} · oleh ${esc(e.oleh || '-')} · <b>${e.hadir} hadir</b></small>
+    </div>`).join('') || '<small style="color:var(--abu)">Belum ada acara absensi.</small>';
+}
+if (!TOK) {
+  document.body.innerHTML = '<div style="max-width:420px;margin:60px auto;background:#fff;border-radius:16px;padding:26px;text-align:center">🔒 Absensi perlu login.<br><a href="index.html" style="font-weight:800">← Masuk lewat aplikasi utama</a></div>';
+} else {
+  muatAktif(); muatRiwayat();
+  timer = setInterval(() => { if (evAktif && !document.hidden) muatRekap(evAktif.id); }, 5000);
+}
+</script>
+</body>
+</html>

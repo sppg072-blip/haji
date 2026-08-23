@@ -180,6 +180,11 @@ function kirim(path, lat, lng, metode){
         }
       } else {
         h.textContent = d.waKetua ? `✅ Check-in terkirim — ${d.waKetuaNama||'ketua regu'} diberi tahu via WA` : '✅ Check-in terkirim — posisi Anda tercatat di dashboard';
+        // bila ada acara absensi berjalan -> check-in otomatis dihitung HADIR
+        try {
+          const a = await (await fetch('/api/absensi/aktif')).json();
+          if (a.ok && a.event) await fetch('/api/absensi/hadir', {method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({eventId:a.event.id, jamaahId:id, lat, lng, sumber:'checkin'})});
+        } catch(e){}
         if(waK){
           const teks = encodeURIComponent('✅ '+d.jamaah+' ('+(d.regu||'')+') check-in di sini ('+jam+'):\n'+posisi);
           window.open('https://wa.me/'+waK+'?text='+teks,'_blank');

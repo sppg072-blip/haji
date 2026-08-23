@@ -33,6 +33,11 @@ button:disabled{opacity:.55}
   <small>Deteksi gelang jamaah di sekitar Anda (±25 m) — posisi mereka tercatat otomatis di dashboard ketua. Bisa juga untuk <b>mencari</b> jamaah dengan membunyikan gelang 🔊</small>
 </header>
 
+<div class="kartu" id="absensiKartu" style="display:none;border:2px solid var(--hijau)">
+  <h3>✅ Mode Absensi aktif</h3>
+  <div style="font-size:14px" id="absensiInfo">—</div>
+</div>
+
 <div class="kartu">
   <h3>📍 Status GPS radar ini</h3>
   <div id="gpsStat">Mencari posisi…</div>
@@ -87,6 +92,28 @@ function toast(msg, err){ const t = document.getElementById('toast'); t.style.ba
   { enableHighAccuracy: true, timeout: 12000, maximumAge: 5000 });
 })();
 
+/* ---------- mode absensi ---------- */
+let absensiEvent = null;
+async function cekAbsensi(){
+  try {
+    const d = await (await fetch('/api/absensi/aktif?lokasi=' + encodeURIComponent(LOKASI))).json();
+    if (d.ok && d.event) { absensiEvent = d.event; tampilAbsensi(); }
+  } catch(e) {}
+}
+function tampilAbsensi(){
+  const k = document.getElementById('absensiKartu');
+  k.style.display = '';
+  document.getElementById('absensiInfo').innerHTML = `Acara: <b>${esc(absensiEvent.nama)}</b><br><small style="color:var(--abu)">Setiap tag/check-in yang terdeteksi = <b>hadir otomatis</b>. Rekap dilihat KaRom di menu ✅ Absensi.</small>`;
+}
+async function absensiHadir(beaconId){
+  if (!absensiEvent) return;
+  try {
+    await fetch('/api/absensi/hadir', { method:'POST', headers:{'content-type':'application/json'},
+      body: JSON.stringify({ eventId: absensiEvent.id, beaconId, lat: GPS ? GPS.lat : undefined, lng: GPS ? GPS.lng : undefined, sumber:'radar', oleh: (SESI && SESI.user) || 'gotong-royong' }) });
+  } catch(e) {}
+}
+cekAbsensi();
+
 /* ---------- lapor penampakan ---------- */
 function labelJarak(rssi){
   if (rssi == null) return '';
@@ -107,7 +134,7 @@ async function lapor(device, rssi){
         mode: 'nyata', oleh: (SESI && SESI.user) || 'gotong-royong', jarakLabel: labelJarak(rssi) })
     });
     const d = await r.json();
-    if (d.ok) tambahLog(`✅ <b>${esc(d.jamaah || d.jamaahId)}</b> tercatat${d.zonaSekarang ? ' — ' + esc(d.zonaSekarang) : ''}${labelJarak(rssi) ? ' · ' + labelJarak(rssi) : ''}`, false, new Date().toLocaleTimeString('id-ID'));
+    if (d.ok) { tambahLog(`✅ <b>${esc(d.jamaah || d.jamaahId)}</b> tercatat${d.zonaSekarang ? ' — ' + esc(d.zonaSekarang) : ''}${labelJarak(rssi) ? ' · ' + labelJarak(rssi) : ''}`, false, new Date().toLocaleTimeString('id-ID')); absensiHadir(id); }
     else tambahLog(`⚠️ Tag <b>${esc(device.name || id)}</b> tidak terdaftar — lewatkan, atau pasangkan lewat Admin.`, true);
   } catch(e) { tambahLog('❌ Gagal mengirim — periksa internet', true); }
 }

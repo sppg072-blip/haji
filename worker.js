@@ -193,6 +193,8 @@ async function skema(DB) {
   await DB.prepare(`CREATE TABLE IF NOT EXISTS latihan (id INTEGER PRIMARY KEY AUTOINCREMENT, sesi_id TEXT, mode TEXT DEFAULT 'latihan', jamaah_id TEXT, nama TEXT, ritual INTEGER, target_m INTEGER, jarak_m REAL, durasi_s INTEGER, selesai INTEGER DEFAULT 0, waktu TEXT NOT NULL)`).run();
   await DB.prepare(`CREATE TABLE IF NOT EXISTS token (token TEXT PRIMARY KEY, user_id TEXT NOT NULL, waktu TEXT NOT NULL, expires TEXT NOT NULL)`).run();
   await DB.prepare(`CREATE TABLE IF NOT EXISTS kalibrasi (id INTEGER PRIMARY KEY AUTOINCREMENT, waktu TEXT NOT NULL, lokasi TEXT, mode TEXT, sesi_id TEXT, zona_id TEXT, zona_nama TEXT, lat REAL, lng REAL, radius INTEGER, sumber TEXT, oleh TEXT)`).run();
+  await DB.prepare(`CREATE TABLE IF NOT EXISTS absensi_event (id TEXT PRIMARY KEY, nama TEXT NOT NULL, regu TEXT DEFAULT '', mode TEXT DEFAULT 'nyata', lokasi TEXT DEFAULT 'makkah', waktu TEXT NOT NULL, ditutup INTEGER DEFAULT 0, oleh TEXT DEFAULT '')`).run();
+  await DB.prepare(`CREATE TABLE IF NOT EXISTS absensi (id INTEGER PRIMARY KEY AUTOINCREMENT, event_id TEXT NOT NULL, jamaah_id TEXT NOT NULL, status TEXT DEFAULT 'hadir', sumber TEXT DEFAULT 'radar', waktu TEXT NOT NULL, lat REAL, lng REAL, oleh TEXT DEFAULT '', UNIQUE(event_id, jamaah_id))`).run();
   await DB.prepare('CREATE INDEX IF NOT EXISTS idx_posisi ON posisi(jamaah_id, id DESC)').run();
   await DB.prepare('CREATE INDEX IF NOT EXISTS idx_kejadian ON kejadian(id DESC)').run();
   await DB.prepare('CREATE INDEX IF NOT EXISTS idx_zona_mode ON zona(sesi_id, mode)').run();
@@ -684,6 +686,99 @@ async function tangani(request, env) {
       return j({ ok: true, zona: nama });
     }
 
+
+    /* ---------- ABSENSI RADAR ---------- */
+    /* acara absensi terbuka (publik: radar & kartu jamaah perlu tahu) */
+    if (path === '/api/absensi/aktif' && method === 'GET') {
+      const lk = lokasiDari(request);
+      const ev = await DB.prepare('SELECT id, nama, regu, waktu, ditutup FROM absensi_event WHERE ditutup=0 AND lokasi=? ORDER BY waktu DESC LIMIT 1').bind(lk).first();
+      return j({ ok: true, event: ev || null });
+    }
+    /* mulai acara absensi (KaRu utk regunya; Admin/KaRom utk semua) */
+    if (path === '/api/absensi/event' && method === 'POST') {
+      if (!USER) return tolak();
+      if (!['admin', 'ketrom', 'ketua-regu'].includes(USER.peran)) return j({ ok: false, error: 'tidak diizinkan' }, 403);
+      const b = await request.json().catch(() => ({}));
+      const regu = USER.peran === 'ketua-regu' ? (USER.regu || '') : String(b.regu || '');
+      const id = 'ab' + Date.now().toString(36);
+      const nama = String(b.nama || ('Absensi ' + new Date().toLocaleString('id-ID'))).slice(0, 80);
+      await DB.prepare('INSERT INTO absensi_event (id, nama, regu, mode, lokasi, waktu, ditutup, oleh) VALUES (?,?,?,?,?,?,0,?)')
+        .bind(id, nama, regu, 'nyata', lokasiDari(request), nowISO(), USER.username).run();
+      return j({ ok: true, id, nama, regu });
+    }
+    /* daftar acara (KaRu: regunya / semua-regu) */
+    if (path === '/api/absensi/event' && method === 'GET') {
+      if (!USER) return tolak();
+      const lk = lokasiDari(request);
+      let rows = (await DB.prepare('SELECT * FROM absensi_event WHERE lokasi=? ORDER BY id DESC LIMIT 30').bind(lk).all()).results || [];
+      if (USER.peran === 'ketua-regu') {
+        const r = (USER.regu || '').trim();
+        rows = rows.filter(e => !e.regu || e.regu === r);
+      }
+      const out = [];
+      for (const e of rows) {
+        const c = await DB.prepare("SELECT COUNT(*) n FROM absensi WHERE event_id=? AND status='hadir'").bind(e.id).first();
+        out.push({ ...e, hadir: c.n });
+      }
+      return j({ ok: true, events: out });
+    }
+    /* tutup acara */
+    if (path === '/api/absensi/tutup' && method === 'POST') {
+      if (!USER) return tolak();
+      if (!['admin', 'ketrom', 'ketua-regu'].includes(USER.peran)) return j({ ok: false, error: 'tidak diizinkan' }, 403);
+      const b = await request.json().catch(() => ({}));
+      const ev = await DB.prepare('SELECT * FROM absensi_event WHERE id=?').bind(String(b.id || '')).first();
+      if (!ev) return j({ ok: false, error: 'acara tidak ditemukan' }, 404);
+      if (USER.peran === 'ketua-regu' && ev.regu && ev.regu !== USER.regu) return j({ ok: false, error: 'bukan acara regu Anda' }, 403);
+      await DB.prepare('UPDATE absensi_event SET ditutup=1 WHERE id=?').bind(ev.id).run();
+      return j({ ok: true });
+    }
+    /* catat hadir — publik via beaconId (radar) / jamaahId (check-in kartu);
+       status non-hadir (izin/alfa) hanya utk ketua (token) */
+    if (path === '/api/absensi/hadir' && method === 'POST') {
+      const b = await request.json().catch(() => ({}));
+      const ev = await DB.prepare('SELECT * FROM absensi_event WHERE id=? AND ditutup=0').bind(String(b.eventId || '')).first();
+      if (!ev) return j({ ok: false, error: 'tidak ada acara absensi yang aktif' }, 404);
+      let m = null;
+      if (b.beaconId) m = await DB.prepare('SELECT * FROM jamaah WHERE beacon_id=?').bind(String(b.beaconId)).first();
+      else if (b.jamaahId) m = await DB.prepare('SELECT * FROM jamaah WHERE id=?').bind(String(b.jamaahId)).first();
+      if (!m) return j({ ok: false, error: 'jamaah tidak dikenali' }, 404);
+      if (ev.regu && String(m.regu || '').trim() !== ev.regu) return j({ ok: false, error: 'di luar regu acara ini' }, 403);
+      const status = String(b.status || 'hadir');
+      if (status !== 'hadir') {
+        if (!USER || !['admin', 'ketrom', 'ketua-regu'].includes(USER.peran)) return j({ ok: false, error: 'penandaan status hanya oleh ketua' }, 403);
+        if (USER.peran === 'ketua-regu' && String(m.regu || '').trim() !== String(USER.regu || '').trim()) return j({ ok: false, error: 'di luar regu Anda' }, 403);
+      }
+      // hadir tercatat SEKALI (yang pertama menang); status manual boleh menimpa
+      if (status === 'hadir') {
+        await DB.prepare('INSERT OR IGNORE INTO absensi (event_id, jamaah_id, status, sumber, waktu, lat, lng, oleh) VALUES (?,?,?,?,?,?,?,?)')
+          .bind(ev.id, m.id, 'hadir', String(b.sumber || 'radar'), nowISO(), Number.isFinite(b.lat) ? b.lat : null, Number.isFinite(b.lng) ? b.lng : null, String(b.oleh || '').slice(0, 60)).run();
+      } else {
+        await DB.prepare('INSERT INTO absensi (event_id, jamaah_id, status, sumber, waktu, lat, lng, oleh) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(event_id, jamaah_id) DO UPDATE SET status=excluded.status, sumber=excluded.sumber, waktu=excluded.waktu, oleh=excluded.oleh')
+          .bind(ev.id, m.id, status, 'manual', nowISO(), null, null, USER.username).run();
+      }
+      const n = (await DB.prepare("SELECT COUNT(*) n FROM absensi WHERE event_id=? AND status='hadir'").bind(ev.id).first()).n;
+      return j({ ok: true, jamaah: m.nama, status, hadir: n });
+    }
+    /* rekap acara: daftar hadir/belum per jamaah (KaRu scoped regunya) */
+    if (path === '/api/absensi/rekap' && method === 'GET') {
+      if (!USER) return tolak();
+      const u = new URL(request.url);
+      const ev = await DB.prepare('SELECT * FROM absensi_event WHERE id=?').bind(String(u.searchParams.get('event') || '')).first();
+      if (!ev) return j({ ok: false, error: 'acara tidak ditemukan' }, 404);
+      const semua = (await DB.prepare('SELECT * FROM jamaah ORDER BY nama').all()).results || [];
+      let ms = ev.regu ? semua.filter(m => String(m.regu || '').trim() === ev.regu) : semua;
+      if (USER.peran === 'ketua-regu') {
+        const r = (USER.regu || '').trim();
+        ms = ms.filter(m => String(m.regu || '').trim() === r);
+      }
+      const rec = {};
+      (await DB.prepare('SELECT * FROM absensi WHERE event_id=?').bind(ev.id).all()).results.forEach(x => rec[x.jamaah_id] = x);
+      const rows = ms.map(m => ({ id: m.id, nama: m.nama, regu: m.regu, punya_hp: !!m.punya_hp, punya_gelang: !!m.punya_gelang,
+        status: rec[m.id] ? rec[m.id].status : null, sumber: rec[m.id] ? rec[m.id].sumber : null,
+        waktu: rec[m.id] ? rec[m.id].waktu : null, oleh: rec[m.id] ? rec[m.id].oleh : null }));
+      return j({ ok: true, event: ev, rows, total: rows.length, hadir: rows.filter(r => r.status === 'hadir').length });
+    }
     /* ---------- PING / BLE / CHECKIN / SOS ---------- */
     if (path === '/api/ping' && method === 'POST') {
       const b = await request.json().catch(() => ({}));
