@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>📡 Radar Gelang — IPHI TAMBAKROMO</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
 :root{--hijau:#0B5D3B;--hijau2:#12855A;--merah:#B4232A;--emas:#B48A2F;--garis:#D8E2DC;--abu:#5A6B62}
 *{box-sizing:border-box;margin:0;font-family:system-ui,'Segoe UI',sans-serif}
@@ -24,13 +26,14 @@ button:disabled{opacity:.55}
 #gpsStat{font-size:13px;line-height:1.55}
 .ok{color:var(--hijau);font-weight:800}.err{color:var(--merah);font-weight:800}
 .catatan{font-size:12px;color:var(--abu);line-height:1.6;margin-top:8px}
+.peta-kecil{height:200px;border-radius:12px;border:1px solid var(--garis)}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:26px;background:#1F2A25;color:#fff;padding:13px 18px;border-radius:12px;font-size:14px;font-weight:700;z-index:3000;opacity:0;transition:.25s;pointer-events:none;max-width:92vw;text-align:center}
 </style>
 </head>
 <body>
 <header>
   <h1>📡 Radar Gelang BLE</h1>
-  <small>Deteksi gelang jamaah di sekitar Anda (±25 m) — posisi mereka tercatat otomatis di dashboard ketua. Bisa juga untuk <b>mencari</b> jamaah dengan membunyikan gelang 🔊</small>
+  <small>Deteksi gelang jamaah di sekitar Anda (±25 m) — tercatat otomatis ke dashboard ketua.</small>
 </header>
 
 <div class="kartu" id="absensiKartu" style="display:none;border:2px solid var(--hijau)">
@@ -39,8 +42,9 @@ button:disabled{opacity:.55}
 </div>
 
 <div class="kartu">
-  <h3>📍 Status GPS radar ini</h3>
-  <div id="gpsStat">Mencari posisi…</div>
+  <h3>📍 Posisi Anda (radar)</h3>
+  <div id="gpsStat" style="font-size:13px;line-height:1.5;margin-bottom:8px">Mencari posisi…</div>
+  <div id="petaKecil" class="peta-kecil"></div>
 </div>
 
 <div class="kartu">
@@ -56,7 +60,7 @@ button:disabled{opacity:.55}
   <div id="log"><div class="entri">Belum ada. Tag terdaftar yang terlihat akan muncul di sini & di dashboard ketua.</div></div>
 </div>
 
-<div class="kartu" id="pasangWrap" style="display:none">
+<div class="kartu" id="pasangWrap" style="display:none;border:2px solid var(--hijau)">
   <h3>⌚ Pasangkan Gelang ke Jamaah (Admin/KaRom)</h3>
   <p class="catatan" style="margin:0 0 8px">Dekatkan <b>hanya</b> gelang jamaah ini ke HP (±30 cm) → pilih jamaah → pilih tag → pastikan yang <b>berbunyi</b> benar → simpan.</p>
   <select class="pilih" id="pilihJamaah"></select>
@@ -82,13 +86,27 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 function toast(msg, err){ const t = document.getElementById('toast'); t.style.background = err ? '#B4232A' : '#1F2A25'; t.textContent = msg; t.style.opacity = '1'; clearTimeout(t._t); t._t = setTimeout(()=> t.style.opacity = '0', 2800); }
 
 /* ---------- GPS radar ---------- */
+let petaKecil = null, lingkarJangkauan = null, titikSaya = null;
+function gambarPetaKecil(lat, lng, ak) {
+  if (typeof L === 'undefined') return;
+  if (!petaKecil) {
+    petaKecil = L.map('petaKecil', { zoomControl: false }).setView([lat, lng], 16);
+    L.tileLayer(localStorage.getItem('tbk_peta') === 'satelit'
+      ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
+      : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(petaKecil);
+    lingkarJangkauan = L.circle([lat, lng], { radius: 25, color: '#2A6FDB', weight: 1, fillOpacity: .12 }).addTo(petaKecil);
+    titikSaya = L.circleMarker([lat, lng], { radius: 8, color: '#fff', weight: 3, fillColor: '#2A6FDB', fillOpacity: 1 }).addTo(petaKecil);
+    setTimeout(() => petaKecil.invalidateSize(), 200);
+  } else { petaKecil.setView([lat, lng]); titikSaya.setLatLng([lat, lng]); lingkarJangkauan.setLatLng([lat, lng]); }
+}
 (function initGPS(){
   const el = document.getElementById('gpsStat');
   if (!navigator.geolocation) { el.innerHTML = '<span class="err">Perangkat tidak mendukung GPS — laporan akan memakai pusat zona.</span>'; return; }
   navigator.geolocation.getCurrentPosition(p => {
     GPS = { lat: p.coords.latitude, lng: p.coords.longitude };
-    el.innerHTML = `<span class="ok">✅ GPS aktif (±${Math.round(p.coords.accuracy)} m)</span> — posisi jamaah = posisi radar ini.`;
-  }, () => { el.innerHTML = '<span class="err">⚠️ GPS belum aktif</span> — izinkan lokasi, atau laporan memakai pusat zona (kurang presisi).'; },
+    el.innerHTML = `<span class="ok">✅ GPS aktif (±${Math.round(p.coords.accuracy)} m)</span> — lingkaran biru = jangkauan radar Anda.`;
+    gambarPetaKecil(GPS.lat, GPS.lng, p.coords.accuracy);
+  }, () => { el.innerHTML = '<span class="err">⚠️ GPS belum aktif</span> — izinkan lokasi agar posisi jamaah presisi.'; },
   { enableHighAccuracy: true, timeout: 12000, maximumAge: 5000 });
 })();
 
@@ -197,13 +215,14 @@ async function bunyikan(device){
 }
 
 /* ---------- pasangkan gelang (admin/karom) ---------- */
-if (BOLEH_PASANG) (async () => {
+const PASANG_ID = new URLSearchParams(location.search).get('pasang') || '';
+if (BOLEH_PASANG && PASANG_ID) (async () => {
   document.getElementById('pasangWrap').style.display = '';
   try {
     const r = await fetch('/api/state?mode=nyata&lokasi=' + encodeURIComponent(LOKASI), { headers: { authorization: 'Bearer ' + TOK } });
     const d = await r.json();
     document.getElementById('pilihJamaah').innerHTML = (d.jamaah || [])
-      .map(m => `<option value="${encodeURIComponent(m.id)}">${esc(m.nama)}${m.beacon_id ? ' — ⌚ ' + esc(m.beacon_id) : ''}</option>`).join('');
+      .map(m => `<option value="${encodeURIComponent(m.id)}" ${m.id === PASANG_ID ? 'selected' : ''}>${esc(m.nama)}${m.beacon_id ? ' — ⌚ ' + esc(m.beacon_id) : ''}</option>`).join('');
   } catch(e) {}
 })();
 async function pasangkan(){

@@ -860,11 +860,21 @@ async function tangani(request, env) {
       if (!USER) return tolak();
       const id = decodeURIComponent(path.split('/')[3]);
       const b = await request.json().catch(() => ({}));
-      const ada = await DB.prepare('SELECT id, foto FROM jamaah WHERE id=?').bind(id).first();
+      const ada = await DB.prepare('SELECT * FROM jamaah WHERE id=?').bind(id).first();
       if (!ada) return j({ ok: false, error: 'jamaah tidak ditemukan' }, 404);
+      /* MERGE: hanya kolom yang dikirim yang diubah — kolom lain dipertahankan.
+         (dulu: PUT parsial menimpa seluruh field -> nama/regu jadi kosong saat pasangkan gelang) */
+      const val = (k, def = '') => b[k] === undefined ? ((ada[k] ?? def)) : b[k];
+      const nama = String(val('nama') || 'Tanpa Nama').trim();
       await DB.prepare('UPDATE jamaah SET nama=?, paspor=?, hp=?, umur=?, regu=?, hotel=?, punya_hp=?, punya_gelang=?, beacon_id=?, catatan=?, foto=? WHERE id=?')
-        .bind(String(b.nama || '').trim() || 'Tanpa Nama', b.paspor || '', b.hp || '', Number(b.umur) || null,
-              b.regu || '', b.hotel || '', b.punya_hp ? 1 : 0, b.punya_gelang ? 1 : 0, b.beacon_id || '', b.catatan || '', b.foto === undefined ? (ada.foto || '') : b.foto, id).run();
+        .bind(nama,
+              val('paspor'), val('hp'),
+              b.umur === undefined ? (ada.umur ?? null) : (Number(b.umur) || null),
+              val('regu'), val('hotel'),
+              b.punya_hp === undefined ? (ada.punya_hp ?? 1) : (b.punya_hp ? 1 : 0),
+              b.punya_gelang === undefined ? (ada.punya_gelang ?? 0) : (b.punya_gelang ? 1 : 0),
+              val('beacon_id'), val('catatan'),
+              b.foto === undefined ? (ada.foto || '') : b.foto, id).run();
       return j({ ok: true });
     }
     if (path.startsWith('/api/jamaah/') && method === 'DELETE') {
