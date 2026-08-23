@@ -272,7 +272,7 @@ function menuGrup() {
     if (isInd && p === 'admin') it.push({ l: '🧪 Simulator Perangkat', href: 'sim.html' });
     if (it.length) g.push({ t: 'Simulasi', items: it });
   } else {
-    const it = [{ l: '🖨️ Kartu Massal', href: 'kartu-semua.html' }];
+    const it = [{ l: '📡 Radar Gelang (BLE)', href: 'radar.html' }, { l: '🖨️ Kartu Massal', href: 'kartu-semua.html' }];
     g.push({ t: 'Tracking', items: it });
   }
   // --- kalibrasi & zona ---
@@ -524,6 +524,7 @@ function renderDaftar() {
     const sosBaru = state.kejadian.some(k => k.jamaah_id === m.id && k.tipe === 'sos' && Date.now() - new Date(k.waktu) < 15 * 60000);
     const zonaCls = m.zona === 'di luar zona' || !m.posisi ? 'c-luar' : 'c-ok';
     const menit = m.posisi ? Math.max(0, Math.round((Date.now() - new Date(m.posisi.waktu)) / 60000)) : null;
+    const lamaTakTerlihat = m.punya_gelang && !m.punya_hp && menit != null && menit > 30;
     const lt = (state.latihanTot || {})[m.id];
     return `<div class="jm ${sosBaru ? 'sos' : ''} ${zonaKelas(m.zona)} ${!m.punya_hp ? 'ble' : ''}" onclick="fokus('${encodeURIComponent(m.id)}')"><div class="ava">${inisial(m.nama)}</div><div class="info"><b>${esc(m.nama)}</b><small>${perangkatIkon(m)} · T${m.tahap || 1}/7${lt ? ' · 🥾 ' + (lt.meter / 1000).toFixed(1) + ' km' : ''} · ${menit != null ? menit + ' mnt lalu (' + sumberEmoji(m.posisi.sumber) + ')' : 'belum ada'}</small></div><span class="chip ${zonaCls}">${esc(m.zona)}</span></div>`;
   }).join('');

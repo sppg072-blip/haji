@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>📡 Radar Gelang — IPHI TAMBAKROMO</title>
+<style>
+:root{--hijau:#0B5D3B;--hijau2:#12855A;--merah:#B4232A;--emas:#B48A2F;--garis:#D8E2DC;--abu:#5A6B62}
+*{box-sizing:border-box;margin:0;font-family:system-ui,'Segoe UI',sans-serif}
+body{background:#EEF3F0;color:#1F2A25;padding:12px 12px 40px;max-width:640px;margin:0 auto}
+header{background:linear-gradient(120deg,var(--hijau),var(--hijau2));color:#fff;border-radius:16px;padding:16px;text-align:center}
+header h1{font-size:17px} header small{opacity:.87;font-size:12px;display:block;margin-top:4px;line-height:1.5}
+.kartu{background:#fff;border:1px solid var(--garis);border-radius:14px;padding:14px;margin-top:12px}
+.kartu h3{font-size:13px;color:var(--hijau);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px}
+button{border:none;border-radius:12px;padding:15px;font-size:15px;font-weight:800;cursor:pointer;font-family:inherit;min-height:52px}
+.b1{background:var(--hijau);color:#fff;width:100%}
+.b2{background:#E8F1EC;color:var(--hijau);width:100%}
+.bsos{background:var(--merah);color:#fff}
+button:disabled{opacity:.55}
+.pilih{width:100%;padding:13px;border:1px solid var(--garis);border-radius:11px;font-size:16px;margin:4px 0 10px}
+#log{display:flex;flex-direction:column;gap:7px;max-height:300px;overflow:auto}
+.entri{border:1px solid var(--garis);border-left:5px solid var(--hijau2);border-radius:11px;padding:10px 12px;background:#fff;font-size:13.5px;line-height:1.5}
+.entri.warn{border-left-color:var(--merah)}
+.entri small{color:var(--abu);display:block}
+#gpsStat{font-size:13px;line-height:1.55}
+.ok{color:var(--hijau);font-weight:800}.err{color:var(--merah);font-weight:800}
+.catatan{font-size:12px;color:var(--abu);line-height:1.6;margin-top:8px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:26px;background:#1F2A25;color:#fff;padding:13px 18px;border-radius:12px;font-size:14px;font-weight:700;z-index:3000;opacity:0;transition:.25s;pointer-events:none;max-width:92vw;text-align:center}
+</style>
+</head>
+<body>
+<header>
+  <h1>📡 Radar Gelang BLE</h1>
+  <small>Deteksi gelang jamaah di sekitar Anda (±25 m) — posisi mereka tercatat otomatis di dashboard ketua. Bisa juga untuk <b>mencari</b> jamaah dengan membunyikan gelang 🔊</small>
+</header>
+
+<div class="kartu">
+  <h3>📍 Status GPS radar ini</h3>
+  <div id="gpsStat">Mencari posisi…</div>
+</div>
+
+<div class="kartu">
+  <h3>🔎 Pemindaian</h3>
+  <button class="b1" id="btnScan" onclick="mulaiPindai()">📡 Pindai Otomatis di Sekitar</button>
+  <div style="height:8px"></div>
+  <button class="b2" id="btnPilih" onclick="pilihTag('lapor')">📲 Pilih Tag Manual + 🔊 Bunyikan</button>
+  <p class="catatan" id="ketScan">Pindai otomatis memerlukan Chrome Android (fitur eksperimental). Bila tidak tersedia, gunakan <b>Pilih Tag Manual</b>: pilih tag saat daftar muncul — tag terdaftar langsung dilaporkan, dan gelang dibunyikan agar yakin.</p>
+</div>
+
+<div class="kartu">
+  <h3>📜 Penampakan (sesi ini)</h3>
+  <div id="log"><div class="entri">Belum ada. Tag terdaftar yang terlihat akan muncul di sini & di dashboard ketua.</div></div>
+</div>
+
+<div class="kartu" id="pasangWrap" style="display:none">
+  <h3>⌚ Pasangkan Gelang ke Jamaah (Admin/KaRom)</h3>
+  <p class="catatan" style="margin:0 0 8px">Dekatkan <b>hanya</b> gelang jamaah ini ke HP (±30 cm) → pilih jamaah → pilih tag → pastikan yang <b>berbunyi</b> benar → simpan.</p>
+  <select class="pilih" id="pilihJamaah"></select>
+  <button class="b1" onclick="pasangkan()">📡 Pindai & Pasangkan</button>
+  <div class="catatan" id="hasilPasang"></div>
+</div>
+
+<div class="kartu">
+  <p class="catatan" style="margin:0">🤝 <b>Radar gotong royong:</b> halaman ini bisa dibuka siapa pun yang ber-HP (tanpa login) — bagikan tautannya ke jamaah lain. Semakin banyak yang membuka, semakin luas jaringan pemantauan gelang.<br><br>↩️ <a href="index.html" style="color:var(--hijau);font-weight:800">Kembali ke aplikasi utama</a></p>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+const TOK = localStorage.getItem('tbk_tok') || '';
+const SESI = (() => { try { return JSON.parse(localStorage.getItem('tbk_sesi') || 'null'); } catch(e){ return null; } })();
+const LOKASI = localStorage.getItem('tbk_lokasi') || 'makkah';
+const BOLEH_PASANG = SESI && (SESI.peran === 'admin' || SESI.peran === 'ketrom');
+let GPS = null;                      // {lat,lng} radar ini
+let scanAktif = null;                // handle LE scan
+const terlapor = {};                 // throttle: 1 laporan per tag / 2 menit
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function toast(msg, err){ const t = document.getElementById('toast'); t.style.background = err ? '#B4232A' : '#1F2A25'; t.textContent = msg; t.style.opacity = '1'; clearTimeout(t._t); t._t = setTimeout(()=> t.style.opacity = '0', 2800); }
+
+/* ---------- GPS radar ---------- */
+(function initGPS(){
+  const el = document.getElementById('gpsStat');
+  if (!navigator.geolocation) { el.innerHTML = '<span class="err">Perangkat tidak mendukung GPS — laporan akan memakai pusat zona.</span>'; return; }
+  navigator.geolocation.getCurrentPosition(p => {
+    GPS = { lat: p.coords.latitude, lng: p.coords.longitude };
+    el.innerHTML = `<span class="ok">✅ GPS aktif (±${Math.round(p.coords.accuracy)} m)</span> — posisi jamaah = posisi radar ini.`;
+  }, () => { el.innerHTML = '<span class="err">⚠️ GPS belum aktif</span> — izinkan lokasi, atau laporan memakai pusat zona (kurang presisi).'; },
+  { enableHighAccuracy: true, timeout: 12000, maximumAge: 5000 });
+})();
+
+/* ---------- lapor penampakan ---------- */
+function labelJarak(rssi){
+  if (rssi == null) return '';
+  if (rssi > -60) return 'sangat dekat (±<3 m)';
+  if (rssi > -80) return 'dekat (±3-10 m)';
+  return 'tepi jangkauan (±10-25 m)';
+}
+async function lapor(device, rssi){
+  const id = device.id || device.name;
+  const now = Date.now();
+  if (terlapor[id] && now - terlapor[id] < 120000) return;    // 1 laporan / 2 menit / tag
+  terlapor[id] = now;
+  tambahLog('⏳ Melaporkan ' + esc(device.name || 'tag') + '…');
+  try {
+    const r = await fetch('/api/ble?lokasi=' + encodeURIComponent(LOKASI), {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ beaconId: id, lat: GPS ? GPS.lat : undefined, lng: GPS ? GPS.lng : undefined,
+        mode: 'nyata', oleh: (SESI && SESI.user) || 'gotong-royong', jarakLabel: labelJarak(rssi) })
+    });
+    const d = await r.json();
+    if (d.ok) tambahLog(`✅ <b>${esc(d.jamaah || d.jamaahId)}</b> tercatat${d.zonaSekarang ? ' — ' + esc(d.zonaSekarang) : ''}${labelJarak(rssi) ? ' · ' + labelJarak(rssi) : ''}`, false, new Date().toLocaleTimeString('id-ID'));
+    else tambahLog(`⚠️ Tag <b>${esc(device.name || id)}</b> tidak terdaftar — lewatkan, atau pasangkan lewat Admin.`, true);
+  } catch(e) { tambahLog('❌ Gagal mengirim — periksa internet', true); }
+}
+function tambahLog(html, warn, jam){
+  const log = document.getElementById('log');
+  if (log.dataset.kosong !== '1') { log.innerHTML = ''; log.dataset.kosong = '1'; }
+  const div = document.createElement('div');
+  div.className = 'entri' + (warn ? ' warn' : '');
+  div.innerHTML = `${html}${jam ? `<small>${jam}</small>` : ''}`;
+  log.prepend(div);
+}
+
+/* ---------- pemindaian ---------- */
+async function mulaiPindai(){
+  if (!navigator.bluetooth) { toast('Bluetooth web tidak tersedia — gunakan Pilih Tag Manual (Chrome Android)', true); pilihTag('lapor'); return; }
+  if (scanAktif) { scanAktif.stop(); scanAktif = null; document.getElementById('btnScan').textContent = '📡 Pindai Otomatis di Sekitar'; tambahLog('⏹️ Pemindaian otomatis dihentikan.'); return; }
+  try {
+    scanAktif = await navigator.bluetooth.requestLEScan({ acceptAllAdvertisements: true });
+    document.getElementById('btnScan').textContent = '⏹️ Hentikan Pemindaian';
+    document.getElementById('ketScan').innerHTML = '🟢 <b>Memindai terus…</b> Tag terdaftar yang masuk jangkauan dilaporkan otomatis (1× per 2 menit). Layar biarkan menyala.';
+    navigator.bluetooth.addEventListener('advertisementreceived', ev => lapor(ev.device, ev.rssi));
+    tambahLog('🟢 Pemindaian otomatis aktif — berjalan di sekitar rombongan…');
+  } catch(e) {
+    tambahLog('Pindai otomatis tak didukung di browser ini — pakai <b>Pilih Tag Manual</b>.', true);
+    pilihTag('lapor');
+  }
+}
+async function pilihTag(tujuan){
+  if (!navigator.bluetooth || !navigator.bluetooth.requestDevice) { toast('Butuh Chrome Android untuk memindai bluetooth', true); return; }
+  try {
+    const device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [0x1802, 0x180F, 0xFFF0] });
+    if (tujuan === 'pasang') return device;                 // dipakai alur pasangkan
+    await bunyikan(device);                                  // tes bunyi + yakin tag yg benar
+    await lapor(device, null);
+  } catch(e) { /* pengguna membatalkan pemilih */ }
+}
+
+/* ---------- bunyikan gelang (cari jamaah) ---------- */
+async function bunyikan(device){
+  try {
+    const server = await device.gatt.connect();
+    let bunyi = false;
+    try {  // jalur standar iTag: Immediate Alert Service
+      const s = await server.getPrimaryService(0x1802);
+      const c = await s.getCharacteristic(0x2A06);
+      await c.writeValue(new Uint8Array([2]));  bunyi = true;   // alert tinggi
+      setTimeout(() => { c.writeValue(new Uint8Array([0])).catch(()=>{}); try { server.disconnect(); } catch(e){} }, 4000);
+    } catch(e) {}
+    if (!bunyi) {  // jalur cadangan: service FFF0 (varian tag lain)
+      try {
+        const s = await server.getPrimaryService(0xFFF0);
+        const cs = await s.getCharacteristics();
+        const w = cs.find(c => c.properties.write || c.properties.writeWithoutResponse);
+        if (w) { await w.writeValue(new Uint8Array([1])); setTimeout(() => { try { server.disconnect(); } catch(e){} }, 4000); bunyi = true; }
+      } catch(e) {}
+    }
+    toast(bunyi ? '🔊 Gelang berbunyi — dengarkan & dekati!' : 'Tag terhubung tapi tidak bisa dibunyikan', !bunyi);
+    return bunyi;
+  } catch(e) { toast('Tidak bisa terhubung ke tag — dekati lebih dekat', true); return false; }
+}
+
+/* ---------- pasangkan gelang (admin/karom) ---------- */
+if (BOLEH_PASANG) (async () => {
+  document.getElementById('pasangWrap').style.display = '';
+  try {
+    const r = await fetch('/api/state?mode=nyata&lokasi=' + encodeURIComponent(LOKASI), { headers: { authorization: 'Bearer ' + TOK } });
+    const d = await r.json();
+    document.getElementById('pilihJamaah').innerHTML = (d.jamaah || [])
+      .map(m => `<option value="${encodeURIComponent(m.id)}">${esc(m.nama)}${m.beacon_id ? ' — ⌚ ' + esc(m.beacon_id) : ''}</option>`).join('');
+  } catch(e) {}
+})();
+async function pasangkan(){
+  const sel = document.getElementById('pilihJamaah');
+  const jid = decodeURIComponent(sel.value);
+  if (!jid) return;
+  const hasil = document.getElementById('hasilPasang');
+  hasil.textContent = 'Dekatkan HANYA gelang jamaah ini (±30 cm), lalu pilih tag-nya di jendela yang muncul…';
+  const device = await pilihTag('pasang');
+  if (!device) { hasil.textContent = '❌ Tidak ada tag dipilih.'; return; }
+  const bunyi = await bunyikan(device);
+  if (!confirm(`Tag "${device.name || device.id}" dipilih${bunyi ? ' dan sudah berbunyi' : ''}.\nSimpan sebagai gelang jamaah ini?`)) { try { device.gatt.disconnect(); } catch(e){} return; }
+  try { try { device.gatt.disconnect(); } catch(e){} } catch(e){}
+  const r = await fetch('/api/jamaah/' + encodeURIComponent(jid), {
+    method: 'PUT', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + TOK },
+    body: JSON.stringify({ punya_gelang: true, beacon_id: device.id })
+  });
+  const d = await r.json();
+  hasil.textContent = d.ok ? `✅ Tersimpan: gelang ${device.id} → jamaah terpilih. Tes: pindai lagi, harus tercatat otomatis.` : '❌ Gagal menyimpan: ' + (d.error || '');
+}
+
+/* tampilkan status dukungan browser */
+if (!navigator.bluetooth) document.getElementById('ketScan').innerHTML = '⚠️ Browser ini <b>tidak mendukung</b> pemindaian bluetooth (iPhone/Safari tidak bisa). Gunakan <b>Chrome di Android</b>.';
+</script>
+</body>
+</html>

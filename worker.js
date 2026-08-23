@@ -704,8 +704,17 @@ async function tangani(request, env) {
       const sesiId = b.sesiId || (await sesiIdDari(DB, request, mode));
       const m = await DB.prepare('SELECT * FROM jamaah WHERE beacon_id=?').bind(b.beaconId).first();
       if (!m) return j({ ok: false, error: 'beacon tidak terdaftar' }, 404);
-      const r = await catatPosisiKejadian(DB, mode, sesiId, m.id, b.lat, b.lng, 'ble', 60);
-      return j({ ok: true, jamaahId: m.id, ...r });
+      // koordinat pelapor (radar HP); bila tidak ada -> pakai pusat zona hotel sesi ini
+      let lat = b.lat, lng = b.lng;
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+        const h = await DB.prepare("SELECT lat, lng FROM zona WHERE sesi_id=? AND mode=? AND id='z_hotel'").bind(sesiId, mode).first();
+        if (h) { lat = h.lat; lng = h.lng; }
+      }
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return j({ ok: false, error: 'koordinat radar belum ada (aktifkan GPS)' }, 400);
+      const oleh = String(b.oleh || 'radar').slice(0, 60);
+      const ket = b.jarakLabel ? `Gelang terlihat radar HP (${ oleh }) · ${b.jarakLabel}` : `Gelang terlihat radar HP (${oleh})`;
+      const r = await catatPosisiKejadian(DB, mode, sesiId, m.id, lat, lng, 'ble', 60);
+      return j({ ok: true, jamaahId: m.id, jamaah: m.nama, oleh, ...r });
     }
     if (path === '/api/checkin' && method === 'POST') {
       const b = await request.json().catch(() => ({}));
